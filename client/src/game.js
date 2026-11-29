@@ -471,18 +471,20 @@ function applyItems(quiet = false) { // quiet: loading a save, so items that cam
     if (name === "Molten Core") moltenCore = true;
   }
   if (!S) return;
-  let levelUpSnd = false, deathSnd = false;   // one sound of each for a whole batch (a release can send dozens at once)
+  let levelUpSnd = false, deathSnd = false, otherSnd = false;   // one sound of each for a whole batch (a release can send dozens at once)
   for (; S.applied < received.length; S.applied++) {
     const it = received[S.applied], name = it.name ?? itemIdToName[it.item];
     const effect = oneShot(name);
     if (started && !quiet) {
       receivedPopup(it, name, effect);
       if (name && itemKind(name) === "prog") levelUpSnd = true;
-      if (name === "Resurrection Sickness") deathSnd = true;
+      else if (name === "Resurrection Sickness") deathSnd = true;
+      else otherSnd = true;
     }
   }
   if (levelUpSnd) sfx("levelup");
   if (deathSnd) levelUpSnd ? queueSfx("death") : sfx("death");
+  if (otherSnd && !levelUpSnd && !deathSnd) sfx("whisper");   // anything else: a whisper, unless a bigger sound already plays
   if (!learned(selected)) selected = PROFS.find(p => learned(p.key))?.key || selected;
 }
 // Applies one item and returns what it did, in plain words (HTML), for its popup. "" = nothing to say.
@@ -1153,7 +1155,7 @@ document.addEventListener("scroll", hideTip, true);
 // ---- sound and music, streamed from Wowhead like the icons --------------------------------------
 const SND = "https://wow.zamimg.com/sound-ids/classic/enus/";
 const SFX = { levelup: SND + "249/569593/LevelUp.ogg", quest: SND + "143/567439/iQuestComplete.ogg",
-  death: SND + "164/542372/HumanMaleMainDeathA.ogg", victory: SND + "78/569678/PVPVictoryAlliance.ogg" };
+  death: SND + "164/542372/HumanMaleMainDeathA.ogg", whisper: SND + "125/567421/iTellMessage.ogg", victory: SND + "78/569678/PVPVictoryAlliance.ogg" };
 const MUSIC = [   // Elwynn Forest (Forest Day) and Mulgore (Plains Day)
   "244/53492/DayForest01.mp3", "245/53493/DayForest02.mp3", "246/53494/DayForest03.mp3",
   "176/53680/DayPlains01.mp3", "177/53681/DayPlains02.mp3"].map(f => SND + f);
