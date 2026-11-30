@@ -93,7 +93,7 @@ USEFUL = {  # name -> copies in the pool
     "Speed Upgrade": 22,     # a free Shop Speed level for the profession with the fewest
     "XP Upgrade": 22,        # a free Shop XP level for the profession with the fewest
     "Bag Upgrade": 8,        # +15% bag space per material
-    "Better Prices": 3,      # +10% sell prices
+    "Better Sell Value": 3,  # +10% sell prices
 }
 FILLER = {  # name -> weight
     "Coin Pouch": 60,

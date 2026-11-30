@@ -253,7 +253,10 @@ class Sim:
         if not self.use_buffs:
             return
         for role in self.buff_cfg["effects"]:
-            if (role not in self.buff or self.buff[role][0] <= self.t) and self.consumables[role]:
+            if not self.consumables[role]:
+                continue
+            running = role in self.buff and self.buff[role][0] > self.t
+            if not running or max(self.consumables[role]) > self.buff[role][1]:
                 rank = max(self.consumables[role])
                 self.consumables[role].remove(rank)
                 self.buff[role] = (self.t + self.buff_cfg["minutes"] * 60, rank)

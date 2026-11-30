@@ -111,7 +111,7 @@
       "Speed Upgrade": {"count": 22, "shop": "speed", "_": "a free Shop Speed level for the profession with the fewest (ties: lowest skill)"},
       "XP Upgrade": {"count": 22, "shop": "xp", "_": "a free Shop XP level for the profession with the fewest (ties: lowest skill)"},
       "Bag Upgrade": {"count": 8, "storage": 0.15, "_": "+15% bag space (per material) each"},
-      "Better Prices": {"count": 3, "sell": 0.10, "_": "+10% sell prices each"}
+      "Better Sell Value": {"count": 3, "sell": 0.10, "_": "+10% sell prices each"}
     },
     "filler": {
       "Coin pouch": {"count": 60, "gold": 5000, "_": "copper, times combat rank_growth^(highest rank)"},

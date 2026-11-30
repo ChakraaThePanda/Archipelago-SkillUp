@@ -334,8 +334,11 @@ function takeSupply(kind) {
   list.sort((a, b) => BY_NAME[b].rank - BY_NAME[a].rank);
   return list.shift();
 }
-function refreshBuffs() {
-  for (const role of BUFF_ROLES) if (!active(S.buffs, role) && (S.supplies[role] || []).length) {
+function refreshBuffs() {   // also swaps a running buff out as soon as a higher rank is in the bags
+  for (const role of BUFF_ROLES) {
+    const list = S.supplies[role] || [];
+    if (!list.length) continue;
+    if (active(S.buffs, role) && Math.max(...list.map(n => BY_NAME[n].rank)) <= S.buffs[role].rank) continue;
     const name = takeSupply(role);
     S.buffs[role] = { until: S.clock + BAL.buffs.minutes * 60, rank: BY_NAME[name].rank, name };
   }
@@ -504,8 +507,8 @@ function oneShot(name) {
       return `${esc(P[k].name)} ${speedUp ? "speed" : "XP"} +${pctOf(step)} (now +${pctOf(lv[k] * step)})`;
     }
     case "Bag Upgrade": S.bagBonus += BAL.pool.useful["Bag Upgrade"].storage; return `Bags now hold ${bagCap()} of each material`;
-    case "Better Prices": S.sellBonus += BAL.pool.useful["Better Prices"].sell;
-      return `Materials sell for +${pctOf(BAL.pool.useful["Better Prices"].sell)} (now +${pctOf(S.sellBonus)})`;
+    case "Better Prices": case "Better Sell Value": S.sellBonus += BAL.pool.useful["Better Sell Value"].sell;
+      return `Everything you sell is worth +${pctOf(BAL.pool.useful["Better Sell Value"].sell)} (now +${pctOf(S.sellBonus)})`;
     case "Coin Pouch": {
       const top = Math.max(...PROFS.map(p => Math.floor((S.level[p.key] - 1) / 75)));
       const amount = BAL.pool.filler["Coin pouch"].gold * C.rank_growth ** top;
@@ -670,6 +673,11 @@ function normalize(saved) { // fills in anything an older save doesn't have
     const best = Math.max(-1, ...list.map(n => BY_NAME[n]?.rank ?? -1));
     for (const n of list.filter(n => (BY_NAME[n]?.rank ?? -1) < best)) s.gold += baseValue(n) * (1 + s.sellBonus);
     list.splice(0, list.length, ...list.filter(n => (BY_NAME[n]?.rank ?? -1) === best));
+  }
+  if (s.solo) {   // older solo saves: the item was renamed
+    const rename = n => n === "Better Prices" ? "Better Sell Value" : n;
+    for (const loc in s.solo.placement) s.solo.placement[loc] = rename(s.solo.placement[loc]);
+    s.solo.received = s.solo.received.map(rename);
   }
   return s;
 }

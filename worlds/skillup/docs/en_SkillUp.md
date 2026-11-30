@@ -20,7 +20,7 @@ You gather (or fight) and craft at the same time. Each profession has 4 ranks: A
   default) Apprentice Combat.
 * **Molten Core:** opens the fight against Ragnaros (only when the goal includes him).
 * **Useful items:** Speed and XP Upgrades (a free Shop level for the profession that has the
-  fewest), Bag Upgrades (more room for every material) and Better Prices.
+  fewest), Bag Upgrades (more room for every material) and Better Sell Value.
 * **Filler:** coin pouches, Rested XP, Tomes of Experience, and (if enabled) mild traps.
 
 ## What are the checks?
