@@ -472,7 +472,7 @@ body { display: flex; flex-direction: column; }
 
 /* music and sound toggles, bottom left of the footer: full, half (½) or off (struck through) */
 .audio-tg { position: absolute; left: 0; bottom: -4px; display: flex; gap: 4px; }
-.audio-tg button { position: relative; width: 28px; height: 28px; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--gold); }
+.audio-tg button { position: relative; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--gold); }
 .audio-tg button:hover, .audio-tg button:focus-visible { border-color: var(--steel-dk); outline: none; }
 .audio-tg svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .audio-tg circle, .audio-tg path:not(.wave) { fill: currentColor; }
@@ -481,7 +481,7 @@ body { display: flex; flex-direction: column; }
 .audio-tg button.half .wave2 { display: none; }
 .audio-tg button.half::after { content: "½"; position: absolute; right: -1px; bottom: -3px; font-size: 10px; font-weight: 800; line-height: 1; color: var(--gold); text-shadow: 0 0 2px #000, 0 0 2px #000; }
 .audio-tg button.off { color: var(--mute); opacity: .7; }
-.audio-tg button.off::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; background: currentColor; transform: rotate(-45deg); }
+.audio-tg button.off::after { content: ""; position: absolute; left: 4px; right: 4px; top: calc(50% - 1px); height: 2px; background: currentColor; transform: rotate(-45deg); }
 @media (max-width: 780px) { .audio-tg { position: static; justify-content: center; margin-top: 8px; } }
 
 /* hold-to-see tooltips on touch: no text selection or image menu while holding */

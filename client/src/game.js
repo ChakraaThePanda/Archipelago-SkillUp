@@ -1260,6 +1260,34 @@ document.addEventListener("click", ev => {
   }
   renderAudio(); hideTip();
 });
+// keep the screen from turning off by itself while playing, so the connection stays up (phones drop it when the screen sleeps)
+let awakeOn = lsGet("skillup:awake") === "1", wakeLock = null, wakeAsking = false;
+async function keepAwake() {
+  if (!awakeOn || document.hidden || wakeLock || wakeAsking) return;
+  wakeAsking = true;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (!awakeOn) { lock.release(); return; }   // turned off while we were asking
+    wakeLock = lock; lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+  } catch {} finally { wakeAsking = false; }
+}
+function renderAwake() {
+  const b = $("awake");
+  b.classList.toggle("off", !awakeOn);
+  b.setAttribute("aria-pressed", awakeOn);
+  b.title = `Keep screen on: ${awakeOn ? "on" : "off"}`;
+}
+function setupAwake() {
+  if (!("wakeLock" in navigator) || !matchMedia("(pointer: coarse)").matches) return;   // phones and tablets only
+  $("awake").hidden = false;
+  $("awake").onclick = () => {
+    awakeOn = !awakeOn; lsSet("skillup:awake", awakeOn ? "1" : "0");
+    if (awakeOn) keepAwake(); else wakeLock?.release();
+    renderAwake(); hideTip();
+  };
+  document.addEventListener("visibilitychange", keepAwake);   // the browser lets go of it whenever the page is hidden
+  renderAwake(); keepAwake();
+}
 
 // ---- the ambush: a full-screen fight ------------------------------------------------------------
 let ambushView = null;   // { name, result: null | "won" | "lost", hidden }
@@ -1649,7 +1677,7 @@ function startGame() {
   started = true;
   $("connect").hidden = true;
   ["top", "vtabs", "game", "foot"].forEach(id => $(id).hidden = false);
-  renderAudio(); playMusic();
+  renderAudio(); playMusic(); setupAwake();
   if (!learned(selected)) selected = PROFS.find(p => learned(p.key))?.key || "combat";
   tab = rankTabFor(selected);
   catchUpOffline();
