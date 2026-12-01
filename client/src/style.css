@@ -488,7 +488,7 @@ body { display: flex; flex-direction: column; }
 .ver { display: block; width: fit-content; margin: 6px 0 0 auto; font-size: 12px; color: var(--mute); text-decoration: none; }
 .ver:hover { color: var(--gold); text-decoration: underline; }
 .site-foot .ver { position: absolute; right: 0; bottom: 0; margin: 0; }
-@media (max-width: 780px) { .site-foot .ver { position: static; margin: 8px auto 0; } }
+@media (max-width: 780px) { .site-foot .links { padding-bottom: 6px; } .site-foot .ver { position: static; margin: 16px auto 6px; } }
 
 /* music and sound toggles, bottom left of the footer: full, half (½) or off (struck through) */
 .audio-tg { position: absolute; left: 0; bottom: -4px; display: flex; gap: 4px; }
@@ -507,7 +507,7 @@ body { display: flex; flex-direction: column; }
 .audio-tg #faction .fa-alliance { display: none; }   /* the button shows the other faction's emblem */
 :root[data-faction="horde"] #faction .fa-alliance { display: block; }
 :root[data-faction="horde"] #faction .fa-horde { display: none; }
-@media (max-width: 780px) { .audio-tg { position: static; justify-content: center; margin-top: 8px; } }
+@media (max-width: 780px) { .audio-tg { position: static; justify-content: center; gap: 16px; margin-top: 14px; } }
 
 /* hold-to-see tooltips on touch: no text selection or image menu while holding */
 @media (pointer: coarse) {
