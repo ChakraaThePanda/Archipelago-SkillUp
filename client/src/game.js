@@ -1418,8 +1418,8 @@ function rowsHtml(k) {
 }
 function combatHtml() {
   const zone = GD.mobs.filter(m => m.rank === tab);
-  const yours = gearLevel();
-  return `<div class="zone"><span class="title">${zone[0].zone}</span><span class="mute" style="font-size:13.5px">Every creature drops ${zone[0].cloth}</span></div><div class="mobs">` +
+  const yours = gearLevel(), cloth = BY_NAME[zone[0].cloth];
+  return `<div class="zone"><span class="title">${zone[0].zone}</span><ul class="mats drops"><li data-item="${esc(cloth.name)}"><span class="mute">Drops</span><img src="${ic(cloth.icon)}" alt=""><span class="q${cloth.quality || 1}">${esc(cloth.name)}</span><span class="have">${Math.floor(S.stock[cloth.name] || 0)} / ${bagCap()}</span></li></ul></div><div class="mobs">` +
     zone.map(m => {
       const r = perHourFight(m), seen = S.firsts.includes(m.name), locked = S.level.combat < m.unlock;
       const rec = recommended(m), running = S.field?.kind === "mob" && S.field.name === m.name;
