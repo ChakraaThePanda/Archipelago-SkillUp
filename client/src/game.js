@@ -1162,11 +1162,35 @@ document.addEventListener("scroll", hideTip, true);
 
 // ---- sound and music, streamed from Wowhead like the icons --------------------------------------
 const SND = "https://wow.zamimg.com/sound-ids/classic/enus/";
-const SFX = { levelup: SND + "249/569593/LevelUp.ogg", quest: SND + "143/567439/iQuestComplete.ogg",
-  death: SND + "164/542372/HumanMaleMainDeathA.ogg", whisper: SND + "125/567421/iTellMessage.ogg", victory: SND + "78/569678/PVPVictoryAlliance.ogg" };
-const MUSIC = [   // Elwynn Forest (Forest Day) and Mulgore (Plains Day)
-  "244/53492/DayForest01.mp3", "245/53493/DayForest02.mp3", "246/53494/DayForest03.mp3",
-  "176/53680/DayPlains01.mp3", "177/53681/DayPlains02.mp3"].map(f => SND + f);
+const SFX = { levelup: SND + "249/569593/LevelUp.ogg", quest: SND + "143/567439/iQuestComplete.ogg", whisper: SND + "125/567421/iTellMessage.ogg" };
+// each faction skin has its own colors, death and victory sounds, and music
+const FACTIONS = {
+  alliance: { name: "Alliance",
+    death: "164/542372/HumanMaleMainDeathA.ogg", victory: "78/569678/PVPVictoryAlliance.ogg",
+    music: [   // Elwynn Forest and the night elf forests
+      "244/53492/DayForest01.mp3", "245/53493/DayForest02.mp3", "246/53494/DayForest03.mp3",
+      "205/53453/EnchantedForest01.mp3", "206/53454/EnchantedForest02.mp3", "207/53455/EnchantedForest03.mp3"] },
+  horde: { name: "Horde",
+    death: "50/541234/OrcMaleDeath.ogg", victory: "160/568480/PVPVictoryHorde.ogg",
+    music: [   // Mulgore, the Barrens and the tauren towns
+      "176/53680/DayPlains01.mp3", "177/53681/DayPlains02.mp3",
+      "51/53299/DayBarrenDry01.mp3", "52/53300/DayBarrenDry02.mp3", "53/53301/DayBarrenDry03.mp3",
+      "223/53215/ThunderBluff_Walking_03.mp3"] },
+};
+let faction = lsGet("skillup:faction") === "horde" ? "horde" : "alliance", MUSIC;
+function applyFaction() {
+  const f = FACTIONS[faction], other = FACTIONS[faction === "horde" ? "alliance" : "horde"];
+  document.documentElement.dataset.faction = faction;
+  SFX.death = SND + f.death; SFX.victory = SND + f.victory; MUSIC = f.music.map(s => SND + s);
+  const b = $("faction");
+  b.title = `Switch to the ${other.name} look`; b.setAttribute("aria-label", b.title);
+}
+applyFaction();
+$("faction").onclick = () => {
+  faction = faction === "horde" ? "alliance" : "horde"; lsSet("skillup:faction", faction);
+  applyFaction(); hideTip();
+  if (!ragMusic) changeSong();
+};
 const RAG_MUSIC = [SND + "233/53225/battle01.mp3"];   // fighting Ragnaros: the battle music of his lair, on repeat
 // volume per kind: 0 muted, 0.5 half, 1 full (the footer buttons cycle mute -> full -> half -> mute)
 const audioLevel = (k, def) => { const v = parseFloat(lsGet("skillup:" + k)); return v === 0 || v === .5 || v === 1 ? v : def; };
@@ -1215,7 +1239,11 @@ function playMusic() {
 function musicForFight() {
   const rag = S?.field?.kind === "ragnaros";
   if (rag === ragMusic) return;
-  ragMusic = rag; songLoaded = false;
+  ragMusic = rag; changeSong();
+}
+// the current song fades out and a song from the new list starts
+function changeSong() {
+  songLoaded = false;
   if (!audioOn.music || !musicEl) return;
   clearTimeout(musicGap); clearInterval(musicFade);
   if (musicEl.paused) return playMusic();
