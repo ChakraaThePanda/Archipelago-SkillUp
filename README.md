@@ -1,9 +1,9 @@
 # Archipelago-SkillUp
 
 An [Archipelago](https://archipelago.gg) idle game of Classic World of Warcraft professions,
-played in your browser on PC or phone. Gather, craft and fight to level 11 professions from
+played in your browser on PC or phone. Gather, craft and fight to level 13 professions from
 Apprentice to Artisan. Every rank is an item somewhere in the multiworld, and every first
-gather, craft and kill (and every rank you reach) sends a check. Craft the Legendary armor and
+gather, craft and kill (and every rank you reach) sends a check. Craft a Fire Resistance set and
 defeat Ragnaros, or master your professions. No room? It also plays solo, right in the page.
 
 **[Play SkillUp](https://chakraathepanda.github.io/Archipelago-SkillUp/client/)**

@@ -3,12 +3,12 @@
 ## What is this game?
 
 An idle game of Classic World of Warcraft professions, played in your browser on PC or phone.
-You level 11 professions from 1 to 300:
+You level 13 professions from 1 to 300:
 
 * **Gathering:** Mining, Herbalism, Skinning, Fishing.
 * **Fighting:** Combat, across Elwynn Forest, Duskwood, Stranglethorn Vale and Un'Goro Crater.
-* **Crafting:** Blacksmithing (weapons), Leatherworking and Tailoring (armor, bags), Engineering
-  (gathering tools), Alchemy (potions) and Cooking (food).
+* **Crafting:** eight professions that make your gear, tools, bags, potions, food, healing and
+  enchants.
 
 You gather (or fight) and craft at the same time. Each profession has 4 ranks: Apprentice (up to
 75), Journeyman (150), Expert (225) and Artisan (300).
@@ -25,14 +25,14 @@ You gather (or fight) and craft at the same time. Each profession has 4 ranks: A
 
 ## What are the checks?
 
-220 in total, 20 per profession:
+260 in total, 20 per profession:
 
 * The first time you gather each material, kill each creature, or craft each recipe (4 per rank).
 * Reaching each rank's cap, named like WoW's achievements: "Journeyman Alchemist" at 150.
 
 ## Goal
 
-* **Ragnaros** (default): get Molten Core, craft the Legendary armor set and defeat
+* **Ragnaros** (default): get Molten Core, craft a Fire Resistance set and defeat
   Ragnaros.
 * **Master Professions:** bring a number of professions to 300.
 

@@ -5,8 +5,8 @@ from Options import Choice, DeathLink, PerGameCommonOptions, Range
 
 class Goal(Choice):
     """What finishes your game.
-    Ragnaros: defeat Ragnaros in Molten Core. You need the Molten Core item and the Legendary
-    armor set, which uses Artisan materials from almost every profession.
+    Ragnaros: defeat Ragnaros in Molten Core. You need the Molten Core item and the Fire Resistance
+    set, which uses Artisan materials from almost every profession.
     Master Professions: bring a number of professions to 300 (see Professions to Master)."""
     display_name = "Goal"
     option_ragnaros = 0
@@ -18,10 +18,10 @@ class Goal(Choice):
 
 class ProfessionsToMaster(Range):
     """How many professions must reach 300 for the Master Professions goal.
-    Estimated play time on Normal speed: 1 about 4 hours, 4 about 7 hours, 11 about 10 hours."""
+    Estimated play time on Normal speed: 1 about 4 hours, 4 about 7 hours, 13 about 10 hours."""
     display_name = "Professions to Master"
     range_start = 1
-    range_end = 11
+    range_end = 13
     default = 6
 
 

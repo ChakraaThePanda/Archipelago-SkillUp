@@ -51,7 +51,32 @@ ARMOR_SLOTS = {"Head", "Shoulder", "Back", "Chest", "Hands", "Legs", "Feet"}
 WEAPONS = {"Dagger", "Sword", "Mace", "Axe"}
 TOOL_FOR = {"Mining tool": "mining", "Skinning tool": "skinning", "Fishing tool": "fishing",
             "Herbalism tool": "herbalism"}
-BUFF_ROLES = set(BAL["buffs"]["effects"]) | {"Healing"}
+BUFF_ROLES = set(BAL["buffs"]["effects"])
+GROUPS = {"elixir": BAL["buffs"]["elixirs"], "food": BAL["buffs"]["foods"]}
+CLEANSE = "Cleansing potion"
+SUPPLIES = BUFF_ROLES | {"Healing", CLEANSE}
+BANDAGES = {"Bandage", "Heavy bandage"}
+ENCHANTS = set(BAL["enchanting"]["effects"])
+
+
+def gear_kind(role):
+    """Crafted gear by kind, for disenchanting: weapons give an Essence, tools a Shard, armor more Dust."""
+    return "weapon" if role in WEAPONS else "tool" if role in TOOL_FOR else "armor" if role in ARMOR_SLOTS else None
+
+
+def heal_of(r):
+    """HP a bandage or Healing Potion recipe heals (balance.json first_aid)."""
+    fa = BAL["first_aid"]
+    if r["role"] == "Healing":
+        return fa["potion_hp"][r["rank"]][1 if r["slot"] == 3 else 0]
+    return fa["bandage_hp"][r["rank"]][0 if r["role"] == "Bandage" else 1]
+
+
+RECIPE_NAME = {r["name"]: r for r in DATA["recipes"]}
+RECIPE_BY_ROLE = {(r["role"], r["rank"]): r for r in DATA["recipes"]}
+ENCHANT_MAT = {(m["from"], m["rank"]): m["name"] for m in DATA["materials"] if m["profession"] == "enchanting"}
+BANDAGE_RECIPES = [r for r in DATA["recipes"] if r["role"] in BANDAGES]
+BANDAGE_NAMES = {r["name"] for r in BANDAGE_RECIPES}
 H = 3600.0
 # The realistic player per game speed: minutes between check-ins at the start of a run and near
 # the end (busy early while bags are small, calmer later). Sync players watch closely.
@@ -60,6 +85,7 @@ PLAYERS = {"Long": (2, 5), "Normal": (2, 5), "Sync": (1, 3)}
 RAG_FIGHT_AT = 0.5
 PAIRS = {"mining": "blacksmithing", "herbalism": "alchemy", "skinning": "leatherworking", "fishing": "cooking"}
 FR_SET = DATA["fire_resistance_set"]
+TF = BAL["thunderfury"]
 
 
 def fmt_t(sec: float | None) -> str:
@@ -130,16 +156,21 @@ class Sim:
         self.hourly = []
         self.pool = sorted(pool or [], key=lambda e: e[0])
         self.traps = sorted(traps or [], key=lambda e: e[0])
-        self.pool_speed = defaultdict(float)
-        self.pool_xp = defaultdict(float)
         self.storage_bonus = self.sell_bonus = self.rested = 0.0
         self.crafted = set()
         self.bags = 0
         self.tools, self.weapons, self.armor = {}, {}, {}
-        self.consumables = defaultdict(list)        # role -> list of ranks in stock
+        self.consumables = defaultdict(list)        # role -> list of ranks in stock (Healing: HP healed)
+        self.enchants = {}                          # enchant kind -> best rank cast
+        self.gear = defaultdict(float)              # recipe name -> spare gear in the bags, to disenchant
+        self.potion_acc = self.extra_acc = 0.0
         self.buff = {}                              # role -> (until, rank)
+        self.pick = {"elixir": None, "food": None}  # the elixir and the food the player runs
+        self.paused = {}                            # role -> (time left, rank) of a switched-out buff
+        self.ward = 0.0
         self.debuff = {}                            # name -> until
         self.fr_done = set()
+        self.thunderfury = False
         self.need = None
         self.milestones = {k: {} for k in PROFS}
         self.idle_workshop = self.field_feeding = self.deaths = 0.0
@@ -152,6 +183,9 @@ class Sim:
         self.unsold_crafts = 0.0
         self.sell_value = {e["name"]: max(self.gold_cfg["min_sell"], e["sell"] * self.gold_cfg["sell_mult"])
                            for e in DATA["materials"] + DATA["recipes"] + DATA["fire_resistance_set"]}
+        for (_, rank), name in ENCHANT_MAT.items():   # vendors pay nothing: a share of that rank's Sword
+            sword = next(r for r in DATA["recipes"] if r["role"] == "Sword" and r["rank"] == rank)
+            self.sell_value[name] = max(self.gold_cfg["min_sell"], self.craft_price(sword) * BAL["enchanting"]["mat_value"])
 
     # ---- ranks and leveling --------------------------------------------------------------
     def cap(self, prof):
@@ -175,8 +209,9 @@ class Sim:
     def add_xp(self, prof, amount, field: bool):
         if not self.open(prof):
             return
-        amount *= self.game_speed * (1 + self.xp_up[prof] * self.gold_cfg["xp_step"] + self.pool_xp[prof])
-        amount *= 1 + self.buff_value("Gathering XP food" if field else "Crafting XP food")
+        amount *= self.game_speed * (1 + self.xp_up[prof] * self.gold_cfg["xp_step"])
+        amount *= (1 + self.buff_value("Combat XP food" if prof == "combat" else "Gathering XP food" if field else "Crafting XP food")
+                   + self.buff_value("Feast"))
         if self.rested > 0:
             amount *= 2
         self.xp[prof] += amount
@@ -229,13 +264,11 @@ class Sim:
         return None
 
     def speed(self, prof):
-        s = 1 + self.speed_up[prof] * self.gold_cfg["speed_step"] + self.pool_speed[prof]
+        s = 1 + self.speed_up[prof] * self.gold_cfg["speed_step"]
         if prof in self.tools and self.debuff.get("Broken Tool", 0) <= self.t:
             s *= 1 + (self.tools[prof] + 1) * BAL["tools"]["step"]
         if prof in GATHER:
-            s *= 1 + self.buff_value("Gathering speed")
-        if prof in CRAFT:
-            s *= 1 + self.buff_value("Crafting speed")
+            s *= 1 + self.buff_value("Gathering elixir")
         if prof == "combat" and self.debuff.get("Resurrection Sickness", 0) > self.t:
             s *= BAL["traps"]["Resurrection Sickness"]["combat_slow"]
         return s
@@ -243,23 +276,65 @@ class Sim:
     def base_time(self, kind, rank, slot):
         return self.act[kind] * self.act["rank_growth"] ** rank * (1 + self.act["slot_growth"] * slot)
 
-    # ---- buffs ---------------------------------------------------------------------------
+    # ---- buffs and enchants --------------------------------------------------------------
+    def enchant_value(self, kind):
+        if kind not in self.enchants:
+            return 0.0
+        e = BAL["enchanting"]
+        return e["effects"][kind] * (1 + e["rank_scale"] * self.enchants[kind])
+
     def buff_value(self, role):
         if role not in self.buff or self.buff[role][0] <= self.t:
             return 0.0
         return self.buff_cfg["effects"][role] * (1 + self.buff_cfg["rank_scale"] * self.buff[role][1])
 
     def refresh_buffs(self):
+        """Like the game: the picked elixir and food keep going from the bags, best rank first."""
         if not self.use_buffs:
             return
-        for role in self.buff_cfg["effects"]:
-            if not self.consumables[role]:
+        for group, kinds in GROUPS.items():
+            if self.pick[group] is None:
+                self.choose_buff(group)
+            role = self.pick[group]
+            if not role or not self.consumables[role]:
                 continue
             running = role in self.buff and self.buff[role][0] > self.t
             if not running or max(self.consumables[role]) > self.buff[role][1]:
                 rank = max(self.consumables[role])
                 self.consumables[role].remove(rank)
                 self.buff[role] = (self.t + self.buff_cfg["minutes"] * 60, rank)
+
+    def choose_buff(self, group):
+        """When the player looks: the elixir and the food that fit what the Field is doing (the
+        Crafting elixir while the Field waits on nothing), the Feast when it beats one food; only
+        kinds in the bags (or paused)."""
+        field = self.last_field[1] if self.last_field else None
+        if group == "elixir":
+            want = ["Damage elixir" if field == "mob" else "Gathering elixir", "Crafting elixir"]
+        else:
+            own = "Combat XP food" if field == "mob" else "Gathering XP food"
+            fx = self.buff_cfg["effects"]
+            want = ["Feast", own, "Crafting XP food"] if 2 * fx["Feast"] > fx[own] else [own, "Feast", "Crafting XP food"]
+        role = next((k for k in want if self.consumables[k] or k in self.paused or (k in self.buff and self.buff[k][0] > self.t)), None)
+        if role and role != self.pick[group]:        # like the game: the one running pauses, and resumes later
+            was = self.pick[group]
+            if was in self.buff and self.buff[was][0] > self.t:
+                self.paused[was] = (self.buff[was][0] - self.t, self.buff[was][1])
+            for k in GROUPS[group]:
+                self.buff.pop(k, None)
+            if role in self.paused:
+                left, rank = self.paused.pop(role)
+                self.buff[role] = (self.t + left, rank)
+            self.pick[group] = role
+
+    def cleanse(self):
+        """At a check-in, with a trap effect on: drink a Cleansing potion."""
+        if not self.consumables[CLEANSE] or not any(u > self.t for u in self.debuff.values()):
+            return
+        rank = max(self.consumables[CLEANSE])
+        self.consumables[CLEANSE].remove(rank)
+        self.debuff = {}
+        self.ward = max(self.ward, self.t + self.buff_cfg["cleansing_ward"][rank] * 60)
 
     # ---- gold ----------------------------------------------------------------------------
     def earn(self, copper, source="selling materials"):
@@ -272,7 +347,8 @@ class Sim:
         return start * BAL["storage"]["per_bag_mult"] ** self.bags * (1 + self.storage_bonus)
 
     def store(self, name, qty):
-        kept = min(qty, max(0.0, self.storage_cap() - self.stock[name]))
+        cap = self.buff_cfg["keep"] if name in BANDAGE_NAMES else self.storage_cap()   # bandages: kept like potions
+        kept = min(qty, max(0.0, cap - self.stock[name]))
         self.stock[name] += kept
         if qty > kept and not self.offline:      # nothing sells while the page is closed
             self.earn((qty - kept) * self.sell_value[name] * (1 + self.sell_bonus))
@@ -284,9 +360,10 @@ class Sim:
             for k in PROFS:
                 if self.level[k] >= 300:
                     continue
-                if self.speed_up[k] < g["steps"]:
+                top = g["steps_by_rank"][self.ranks[k] - 1] if self.ranks[k] else 0
+                if self.speed_up[k] < top:
                     options.append((g["cost_base"] * g["cost_growth"] ** self.speed_up[k], k, "speed"))
-                if self.xp_up[k] < g["steps"]:
+                if self.xp_up[k] < top:
                     options.append((g["cost_base"] * g["cost_growth"] ** self.xp_up[k], k, "xp"))
             if not options:
                 return
@@ -308,15 +385,19 @@ class Sim:
                 d *= c["trait_match"]
             elif not trait and wtype == "Sword":
                 d *= c["sword_bonus"]
+            elif trait and wtype != "Sword":    # the wrong weapon for this trait
+                d *= c["trait_miss"]
             best = max(best, d)
-        return best
+        if self.thunderfury:    # hits like a weapon of dps_rank, and counts as the right one for every trait
+            best = max(best, c["weapon_dps"] * c["rank_growth"] ** TF["dps_rank"] * (c["trait_match"] if trait else c["sword_bonus"]))
+        return best * (1 + self.enchant_value("Weapon enchant"))
 
     def armor_hp(self, ranks):
         c = self.cmb
         return c["base_hp"] + sum(c["armor_hp"] * c["rank_growth"] ** r for r in ranks)
 
     def max_hp(self):
-        return self.armor_hp(self.armor.values()) * (1 + self.buff_value("Combat food"))
+        return self.armor_hp(self.armor.values()) * (1 + self.enchant_value("Armor enchant"))
 
     def mob_base_time(self, mob, boss=True):
         return self.base_time("combat_time", mob["rank"], mob["slot"]) * (self.act["boss_time_mult"] if boss and mob["boss"] else 1)
@@ -330,15 +411,35 @@ class Sim:
         """Fight length from gear alone (weapon + combat elixir). Shop speed shortens the real
         time but not the damage you take: survival comes from gear, speed from the Shop."""
         c = self.cmb
-        dps = self.weapon_dps(mob["trait"]) * (1 + self.buff_value("Combat elixir"))
+        dps = self.weapon_dps(mob["trait"]) * (1 + self.buff_value("Damage elixir"))
         return self.mob_base_time(mob) * min(max(self.need_dps(mob) / dps, c["ratio_min"]), c["ratio_max"])
 
+    def best_bandage(self):
+        have = [r for r in BANDAGE_RECIPES if self.stock[r["name"]] >= 1]
+        return max(have, key=heal_of) if have and self.use_buffs else None
+
+    def heals(self, mob):
+        """(bandage recipe, its HP, best potion HP) used in a risky fight against this creature."""
+        if self.death_chance(mob) <= 0:
+            return None, 0.0, 0.0
+        b = self.best_bandage()
+        potion = max(self.consumables["Healing"], default=0.0) if self.use_buffs else 0.0
+        return b, heal_of(b) if b else 0.0, potion
+
     def fight(self, mob):
-        """(real fight time, XP if you win, expected time lost to deaths) for one fight."""
+        """(real fight time, expected XP, expected time lost to deaths, death chance) for one fight,
+        with the bandage and Healing Potion in the bags."""
         c = self.cmb
         t = max(self.gear_fight_time(mob) / self.speed("combat"), self.act["min_action_time"])
-        p_death = self.death_chance(mob)
-        return t, self.mob_base_time(mob) * self.act["xp_per_second"] * (1 - p_death), p_death * (c["death_time"] + t)
+        _, bandage, potion = self.heals(mob)
+        p_death = self.death_chance(mob, bandage + potion)
+        return t, self.mob_base_time(mob) * self.act["xp_per_second"] * (1 - p_death), p_death * (c["death_time"] + t), p_death
+
+    def loot(self, mob, p_death):
+        """Cloth and gold of a win (none on a death), and the death count."""
+        self.store(mob["cloth"], self.cmb["cloth_per_kill"] * (1 - p_death))
+        self.earn(self.cmb["gold_per_kill"] * self.cmb["rank_growth"] ** mob["rank"] * (1 - p_death), "combat loot")
+        self.deaths += p_death
 
     def mob_damage(self, mob):
         """Damage one fight against this creature deals: fixed per creature, so only armor (HP)
@@ -364,7 +465,7 @@ class Sim:
             for m in DATA["mobs"]:
                 if self.level["combat"] < m["unlock"] or m["rank"] >= self.ranks["combat"]:
                     continue
-                t, xp, death = self.fight(m)
+                t, xp, death, _ = self.fight(m)
                 if checks and death > t:      # not worth a check while it keeps killing you
                     continue
                 out.append((xp * self.color_mult("combat", m["unlock"]) / (t + death), "mob", m))
@@ -447,7 +548,7 @@ class Sim:
     def can_fetch(self, name):
         """Whether the Field can gather (or fight for) this material right now, skill cap or not."""
         mat = self.mat_by_name.get(name)
-        if not mat:
+        if not mat or mat["profession"] == "enchanting":     # from disenchanting, not the Field
             return False
         prof = mat["profession"]
         if prof == "combat":
@@ -475,23 +576,24 @@ class Sim:
         self.last_field = opt
         _, kind, e = opt
         if kind == "mob":
-            t, xp, death = self.fight(e)
+            b, bandage, potion = self.heals(e)
+            t, xp, death, p = self.fight(e)
+            if b:                                   # a bandage as the risky fight starts
+                self.stock[b["name"]] -= 1
+            if potion:                              # a potion when it saves you (on average)
+                self.potion_acc += self.death_chance(e, bandage) - self.death_chance(e, bandage + potion)
+                while self.potion_acc >= 1 and self.consumables["Healing"]:
+                    self.potion_acc -= 1
+                    self.consumables["Healing"].remove(max(self.consumables["Healing"]))
             self.check(("combat", e["name"]))
             self.add_xp("combat", xp * self.color_mult("combat", e["unlock"]), True)
-            self.store(e["cloth"], self.cmb["cloth_per_kill"])
-            self.earn(self.cmb["gold_per_kill"] * self.cmb["rank_growth"] ** e["rank"], "combat loot")
-            if death and self.use_buffs and self.consumables["Healing"]:
-                best = max(self.consumables["Healing"])          # the best potion is drunk
-                self.consumables["Healing"].remove(best)
-                # the same fight, checked again with the potion's HP added
-                death *= self.death_chance(e, self.buff_cfg["healing_hp"][best]) / self.death_chance(e)
-            self.deaths += death / self.cmb["death_time"]
+            self.loot(e, p)
             return t + death
         prof = e["profession"]
         base = self.base_time("gather_time", e["rank"], e["slot"])
         self.check((prof, e["name"]))
         self.add_xp(prof, base * self.act["xp_per_second"] * self.color_mult(prof, e["unlock"]), True)
-        self.store(e["name"], sum(self.act["gather_yield"]) / 2)   # the average of the random amount
+        self.store(e["name"], sum(self.act["gather_yield"]) / 2 * (1 + self.enchant_value("Tool enchant")))   # the average of the random amount
         return max(base / self.speed(prof), self.act["min_action_time"])
 
     # ---- the Workshop --------------------------------------------------------------------
@@ -499,7 +601,21 @@ class Sim:
         return math.ceil(self.rec["reagent_qty"] * self.rec["role_qty_mult"].get(recipe["role"], 1))  # whole items, like the game
 
     def missing(self, r):
+        if r["role"] == "Disenchant":
+            return None if self.de_kind(r["rank"]) else "spare gear"
         return next((n for n in r["reagents"] if self.stock[n] < self.qty(r) - 1e-9), None)
+
+    def de_kind(self, rank):
+        """The gear the player disenchants: of the kinds in the bags, the one whose material is scarcest."""
+        mat = {"armor": ENCHANT_MAT[("any", rank)], "weapon": ENCHANT_MAT[("weapon", rank)], "tool": ENCHANT_MAT[("tool", rank)]}
+        kinds = [k for k in mat if self.spare_gear(rank, k)]
+        return min(kinds, key=lambda k: self.stock[mat[k]] / (2 if k == "armor" else 1)) if kinds else None
+
+    def runs(self, r):
+        """How many times this recipe can be made from the bags."""
+        if r["role"] == "Disenchant":
+            return sum(len(self.spare_gear(r["rank"], k)) for k in ("armor", "weapon", "tool"))
+        return min(self.stock[n] for n in r["reagents"]) // self.qty(r)
 
     def recipe_xp(self, r):
         prof = r["profession"]
@@ -526,7 +642,7 @@ class Sim:
             self.check_need = None
             for r in DATA["recipes"]:
                 prof = r["profession"]
-                if (prof, r["name"]) in self.checked or not self.ranks[prof] or r.get("legendary"):
+                if (prof, r["name"]) in self.checked or not self.ranks[prof]:
                     continue
                 if self.level[prof] < r["unlock"] or r["rank"] >= self.ranks[prof]:
                     continue
@@ -537,8 +653,18 @@ class Sim:
                     self.add_xp(prof, xp, False)
                     self.decide["work"] = True      # one craft for the check, then back to levelling
                     return t
+                if prof == "enchanting":        # its materials come from disenchanting gear
+                    need, self.need = self.need, None
+                    dt = self.feed_enchant(r, miss)
+                    if dt:
+                        self.decide["work"] = True
+                        return dt
+                    miss, self.need = self.need or miss, need
                 if not self.check_need and self.can_fetch(miss):   # the Field fetches it when it has nothing better to do
                     self.check_need = miss
+        dt = self.enchant_chain()
+        if dt:
+            return dt
         if self.attention:      # checking in: craft what the bags can keep going until the next check-in
             r = self.sustainable_recipe(self.check_interval())
             if r:
@@ -566,6 +692,9 @@ class Sim:
                     return t
                 if not first_missing and self.can_fetch(miss):
                     first_missing, waiting_on = miss, r
+        dt = self.restock()     # nothing to level: top up potions and food from the best recipe you know
+        if dt:
+            return dt
         self.need = first_missing
         if waiting_on:          # like the game: the recipe stays set and starts once its materials arrive
             self.last_recipe = waiting_on
@@ -574,29 +703,141 @@ class Sim:
         self.idle_workshop += 5
         return 5.0
 
-    def craft(self, r):
+    def restock(self):
+        """Potions and food running low: craft the best one of that kind you know, skill or not."""
+        if not self.use_buffs or self.offline:
+            return None
+        for role in sorted({r for r in self.pick.values() if r} | {"Healing"}, key=lambda k: len(self.consumables[k])):
+            if len(self.consumables[role]) >= self.buff_cfg["keep"]:
+                continue
+            known = [r for r in DATA["recipes"] if r["role"] == role and self.ranks[r["profession"]] > r["rank"]
+                     and self.level[r["profession"]] >= r["unlock"]]
+            if not known:
+                continue
+            r = max(known, key=lambda r: heal_of(r) if role == "Healing" else r["rank"])
+            if self.missing(r) is None:
+                return self.do_craft(r, *self.recipe_xp(r))
+        # bandages too: the best one known, kept topped up like potions
+        known = [r for r in BANDAGE_RECIPES if self.ranks["first_aid"] > r["rank"] and self.level["first_aid"] >= r["unlock"]]
+        if known:
+            r = max(known, key=heal_of)
+            if self.stock[r["name"]] < self.buff_cfg["keep"] and self.missing(r) is None:
+                return self.do_craft(r, *self.recipe_xp(r))
+        return None
+
+    def enchant_chain(self):
+        """When Enchanting lags behind every other open crafting profession, the player feeds it: the
+        best enchant if the bags allow, else disenchant the gear it needs, else craft that gear (any
+        recipe of the rank, even one that no longer gives skill). Returns the time, or None."""
+        open_crafts = self.focused([p for p in CRAFT if self.open(p)])
+        if "enchanting" not in open_crafts or min(open_crafts, key=lambda p: self.level[p]) != "enchanting":
+            return None
+        cands = [(xp / t, r, xp, t) for r in DATA["recipes"] if r["profession"] == "enchanting"
+                 and r["role"] != "Disenchant" and self.level["enchanting"] >= r["unlock"]
+                 for xp, t in [self.recipe_xp(r)] if xp > 0]
+        for _, r, xp, t in sorted(cands, key=lambda c: -c[0]):
+            miss = self.missing(r)
+            if miss is None:
+                return self.do_craft(r, xp, t)
+            dt = self.feed_enchant(r, miss)
+            if dt or self.need:
+                return dt
+        return None
+
+    def feed_enchant(self, r, miss):
+        """Get what an Enchanting recipe is missing: disenchant the spare gear that gives it, else
+        craft that gear (any recipe of the rank, even one that no longer gives skill). Returns the
+        time, or None (with self.need set if the Field must fetch something first)."""
+        if miss == "spare gear":            # a Disenchant recipe: any gear of its rank
+            rank, kind = r["rank"], "armor"
+        else:
+            m = MATERIAL[miss]
+            rank, kind = m["rank"], "armor" if m["from"] == "any" else m["from"]
+            de = RECIPE_AT[("enchanting", rank, 0)]
+            if self.spare_gear(rank, kind) and self.level["enchanting"] >= de["unlock"]:
+                return self.do_craft(de, *self.recipe_xp(de), kind=kind)
+        makers = [g for g in DATA["recipes"] if g["rank"] == rank and gear_kind(g["role"]) == kind
+                  and self.ranks[g["profession"]] > g["rank"] and self.level[g["profession"]] >= g["unlock"]]
+        for g in sorted(makers, key=lambda g: (self.missing(g) is not None, self.qty(g) * len(g["reagents"]))):
+            gm = self.missing(g)
+            if gm is None:
+                return self.do_craft(g, *self.recipe_xp(g))
+            if self.can_fetch(gm):
+                self.need = gm
+                return None
+        return None
+
+    def do_craft(self, r, xp, t, kind=None):
+        self.need, self.last_recipe = None, r
+        self.craft(r, kind)
+        self.add_xp(r["profession"], xp, False)
+        return t
+
+    def spare_gear(self, rank, kind):
+        return [n for n, c in self.gear.items() if c >= 1 and RECIPE_NAME[n]["rank"] == rank and gear_kind(RECIPE_NAME[n]["role"]) == kind]
+
+    def spare(self, r):
+        """Gear you don't wear: to the bags with Enchanting (a few of each, to disenchant), else sold."""
+        if self.ranks["enchanting"] and self.gear[r["name"]] < BAL["enchanting"]["gear_cap"] + BAL["enchanting"]["gear_per_bag"] * self.bags:
+            self.gear[r["name"]] += 1
+        elif self.offline:
+            self.unsold_crafts += self.craft_price(r)
+        else:
+            self.earn(self.craft_price(r) * (1 + self.sell_bonus), "selling crafts")
+
+    def disenchant(self, rank, kind=None):
+        kind = kind if kind and self.spare_gear(rank, kind) else self.de_kind(rank)
+        self.gear[max(self.spare_gear(rank, kind), key=lambda n: self.gear[n])] -= 1
+        self.store(ENCHANT_MAT[("any", rank)], 2 if kind == "armor" else 1)
+        if kind != "armor":
+            self.store(ENCHANT_MAT[(kind, rank)], 1)
+
+    def craft(self, r, kind=None):
         for name in r["reagents"]:
             self.stock[name] -= self.qty(r)
+        # the Crafting elixir: a chance to make one more for free, skill included (counted on average)
+        if r["role"] != "Disenchant":
+            self.extra_acc += self.buff_value("Crafting elixir")
+            if self.extra_acc >= 1:
+                self.extra_acc -= 1
+                self.add_xp(r["profession"], self.recipe_xp(r)[0], False)
+                self.make(r, kind)
+        return self.make(r, kind)
+
+    def make(self, r, kind=None):
+        """What a craft gives: worn, kept, or sold."""
         first = r["name"] not in self.crafted
         self.crafted.add(r["name"])
         self.check((r["profession"], r["name"]))
         role, keep = r["role"], False
-        if role in WEAPONS and self.weapons.get(role, -1) < r["rank"]:
-            self.weapons[role], keep = r["rank"], True
-        elif role in ARMOR_SLOTS and self.armor.get(role, -1) < r["rank"]:
-            self.armor[role], keep = r["rank"], True
-        elif role in TOOL_FOR and self.tools.get(TOOL_FOR[role], -1) < r["rank"]:
-            self.tools[TOOL_FOR[role]], keep = r["rank"], True
+        if role == "Disenchant":
+            return self.disenchant(r["rank"], kind)
+        kind = gear_kind(role)
+        slot = {"weapon": self.weapons, "armor": self.armor, "tool": self.tools}.get(kind)
+        key = TOOL_FOR.get(role, role)
+        if kind and slot.get(key, -1) < r["rank"]:
+            old = RECIPE_BY_ROLE.get((role, slot.get(key)))
+            if old:                               # what the upgrade replaces
+                self.spare(old)
+            slot[key], keep = r["rank"], True
+        elif kind:
+            return self.spare(r)
         elif role == "Bag" and first:
             self.bags, keep = self.bags + 1, True
-        elif role in BUFF_ROLES and self.use_buffs and r["rank"] >= max(self.consumables[role], default=-1):
-            # like the game: only the best rank of each kind is kept (lower ones are sold;
-            # their few coins aren't counted here)
-            if r["rank"] > max(self.consumables[role], default=-1):
-                self.consumables[role].clear()
-            if len(self.consumables[role]) < self.buff_cfg["keep"]:
-                self.consumables[role].append(r["rank"])
-                keep = True
+        elif role in BANDAGES:
+            return self.store(r["name"], 1)
+        elif role in ENCHANTS and self.enchants.get(role, -1) < r["rank"]:
+            self.enchants[role], keep = r["rank"], True
+        elif role in SUPPLIES and self.use_buffs:
+            # like the game: only the best of each kind is kept (lower ones are sold; their few
+            # coins aren't counted here). Healing Potions count by HP (two per rank)
+            v = heal_of(r) if role == "Healing" else r["rank"]
+            if v >= max(self.consumables[role], default=-1):
+                if v > max(self.consumables[role], default=-1):
+                    self.consumables[role].clear()
+                if len(self.consumables[role]) < self.buff_cfg["keep"]:
+                    self.consumables[role].append(v)
+                    keep = True
         if not keep and self.offline:
             self.unsold_crafts += self.craft_price(r)
         elif not keep:
@@ -610,20 +851,38 @@ class Sim:
         """Craft the next Fire Resistance item that is unlocked and has its materials; remember the
         first missing material so the Field fetches it. Returns the craft time, or None."""
         q, self.fr_need = self.rec["fr_qty"], None
-        # Ragnaros is Tough: the best Axe Blacksmithing can make is worth making for him
+        # Ragnaros is Tough: the best Axe is worth making for him, and the best armor in every slot
+        known = lambda r: self.ranks[r["profession"]] > r["rank"] and self.level[r["profession"]] >= r["unlock"]
         tough = DATA["traits"]["Tough"]["weapon"]
-        axes = [r for r in DATA["recipes"] if r["role"] == tough and not r.get("legendary")
-                and self.ranks[r["profession"]] and self.level[r["profession"]] >= r["unlock"]
-                and r["rank"] > self.weapons.get(tough, -1)]
-        if axes:
-            r = max(axes, key=lambda r: (r["rank"], r["slot"]))
-            miss = self.missing(r)
+        wants = [(tough, self.weapons)] + [(slot, self.armor) for slot in sorted(ARMOR_SLOTS)]
+        for role, worn in wants:
+            better = [r for r in DATA["recipes"] if r["role"] == role and known(r) and r["rank"] > worn.get(role, -1)]
+            if better:
+                r = max(better, key=lambda r: (r["rank"], r["slot"]))
+                miss = self.missing(r)
+                if miss is None:
+                    return self.do_craft(r, *self.recipe_xp(r))
+                self.fr_need = self.fr_need or miss
+        # and a bandage and a Healing Potion for each attempt
+        if self.molten_core and self.use_buffs:
+            heals = [(not self.consumables["Healing"], "Healing"), (self.best_bandage() is None, "Heavy bandage")]
+            for empty, role in heals:
+                options = [r for r in DATA["recipes"] if r["role"] == role and known(r)]
+                if empty and options:
+                    r = max(options, key=heal_of)
+                    miss = self.missing(r)
+                    if miss is None:
+                        return self.do_craft(r, *self.recipe_xp(r))
+                    self.fr_need = self.fr_need or miss
+        if (not self.thunderfury and self.molten_core and self.ranks[TF["profession"]]
+                and self.level[TF["profession"]] >= TF["unlock"]):   # the legendary sword, made as soon as it can be
+            miss = next((n for n in TF["reagents"] if self.stock[n] < q), None)
             if miss is None:
-                xp, t = self.recipe_xp(r)
-                self.craft(r)
-                self.add_xp(r["profession"], xp, False)
-                return t
-            self.fr_need = miss
+                for n in TF["reagents"]:
+                    self.stock[n] -= q
+                self.thunderfury = True
+                return max(self.base_time("craft_time", 3, 3) / self.speed(TF["profession"]), self.act["min_action_time"])
+            self.fr_need = self.fr_need or miss
         for f in FR_SET:
             prof = f["profession"]
             if f["name"] in self.fr_done or self.level[prof] < f["unlock"]:
@@ -635,8 +894,6 @@ class Sim:
             for n in f["reagents"]:
                 self.stock[n] -= q
             self.fr_done.add(f["name"])
-            if f["slot"] in ARMOR_SLOTS:
-                self.armor[f["slot"]] = BAL["ragnaros"]["fr_armor_rank"]
             if len(self.fr_done) == len(FR_SET):
                 self.fr_finished = self.t
             return max(self.base_time("craft_time", 3, 3) / self.speed(prof), self.act["min_action_time"])
@@ -650,9 +907,12 @@ class Sim:
         fr += r["food_fr"] if "Dragonbreath Chili" in self.fr_done else 0
         if not any(rank >= 3 for rank in self.armor.values()):   # no chance at all without epic gear
             return 0.0
-        dps, hp = self.weapon_dps("Tough"), self.max_hp()
+        dps, hp = self.weapon_dps("Tough") * (1 + self.buff_value("Damage elixir")), self.max_hp()
+        b = self.best_bandage()      # the best bandage and Healing Potion, used up by each attempt
+        hp += (heal_of(b) if b else 0) + (max(self.consumables["Healing"], default=0.0) if self.use_buffs else 0)
+        skill = r["combat_floor"] + (1 - r["combat_floor"]) * min(1, max(0, (self.level["combat"] - r["combat_from"]) / (300 - r["combat_from"]))) ** 2
         return (r["max_win"] * min(1, dps / r["dps_need"]) ** 2 * min(1, hp / r["hp_need"])
-                * (r["fr_floor"] + (1 - r["fr_floor"]) * min(1, fr / r["fr_need"]) ** 2))
+                * (r["fr_floor"] + (1 - r["fr_floor"]) * min(1, fr / r["fr_need"]) ** 2) * skill)
 
     # ---- items from other players --------------------------------------------------------
     def receive(self, name, spec):
@@ -677,15 +937,21 @@ class Sim:
 
     def spring_trap(self, name):
         cfg = BAL["traps"][name]
+        if self.ward > self.t:
+            return 0.0
         if name in ("Resurrection Sickness", "Broken Tool"):
             self.debuff[name] = self.t + cfg["minutes"] * 60
         elif name == "Repair Bill":
             lost = self.gold * cfg["gold_percent"] / 100
             self.gold -= lost
             self.trap_gold_lost = getattr(self, "trap_gold_lost", 0) + lost
-        elif name == "Murloc Ambush":
-            murloc = next(m for m in DATA["mobs"] if m["name"] == "Murloc Forager")
-            t, _, death = self.fight(murloc)
+        elif name == "Murloc Ambush" and self.ranks["combat"]:
+            # like the game: the first creature your gear doesn't always beat (no check, but XP and loot)
+            m = next((m for m in DATA["mobs"] if self.death_chance(m) > .005), DATA["mobs"][-1])
+            t, xp, death, p = self.fight(m)
+            for _ in range(cfg["fights"]):
+                self.add_xp("combat", xp * self.color_mult("combat", m["unlock"]), True)
+                self.loot(m, p)
             return (t + death) * cfg["fights"]
         return 0.0
 
@@ -697,7 +963,7 @@ class Sim:
             if not self.focused_open(r["profession"]) or self.level[r["profession"]] < r["unlock"]:
                 continue
             xp, t = self.recipe_xp(r)
-            runs = min(self.stock[n] for n in r["reagents"]) // self.qty(r)
+            runs = self.runs(r)
             if xp <= 0 or runs < 1:
                 continue
             score = min(runs * t, horizon) * xp / t
@@ -748,8 +1014,7 @@ class Sim:
                 if win >= RAG_FIGHT_AT:     # the player goes for it: expected tries, each loss costs a death too
                     tries = 1 / win
                     self.ragnaros_ready, self.rag_win = self.t, win
-                    self.rag_won_at = (self.t + tries * BAL["ragnaros"]["fight_minutes"] * 60
-                                       + (tries - 1) * self.cmb["death_time"])
+                    self.rag_won_at = self.t + rag_try_cost(tries)
                     self.at_300_on_kill = sum(self.level[p] >= 300 for p in PROFS)
             if self.goal_done():
                 self.goal_time = self.t
@@ -798,8 +1063,16 @@ class Sim:
                 self.decide = {"field": True, "work": True}
                 if not self.offline:
                     self.buy_upgrades()
-            elif not self.offline and not self.attention:
+                    if self.use_buffs:
+                        for group in GROUPS:
+                            self.choose_buff(group)
+                        self.cleanse()
+            elif not self.offline and not self.attention:     # the perfect player: always watching
                 self.buy_upgrades()
+                if self.use_buffs:
+                    for group in GROUPS:
+                        self.choose_buff(group)
+                    self.cleanse()
             if self.t >= len(self.hourly) * H:
                 n = len(PROFS)
                 self.hourly.append((sum(self.speed_up.values()) / n, sum(self.xp_up.values()) / n))
@@ -820,8 +1093,10 @@ def things_of(k, rank):
     return [m for m in DATA["materials"] if m["profession"] == k and m["rank"] == rank and m.get("slot") is not None]
 
 
+MATERIAL = {m["name"]: m for m in DATA["materials"]}
+RECIPE_AT = {(r["profession"], r["rank"], r["slot"]): r for r in DATA["recipes"]}
 LOCATIONS = [loc for k in PROFS for r in range(4) for loc in
-             [{"key": (k, e["name"]), "k": k, "rank": r, "boss": bool(e.get("boss"))} for e in things_of(k, r)]
+             [{"key": (k, e["name"]), "k": k, "rank": r, "slot": e["slot"], "boss": bool(e.get("boss"))} for e in things_of(k, r)]
              + [{"key": ("rank", k, r), "k": k, "rank": r, "milestone": True}]]
 
 
@@ -835,18 +1110,37 @@ def solo_can_reach(have, loc):
     def fight(r):
         return R("combat", r + 1) and armor(r)
 
-    def reach(k, r):
-        kind = PROFS[k]["kind"]
-        if kind == "gathering":
-            return R(k, r + 1)
-        if kind == "combat":
-            return fight(r)
-        src = PROFS[k]["source"]
-        return R(k, r + 1) and (fight(r) if PROFS[src]["kind"] == "combat" else R(src, r + 1))
+    def crafts(k, src, r):
+        return R(k, r + 1) and (fight(r) if src == "combat" else R(src, r + 1))
 
-    if loc.get("milestone") or PROFS[loc["k"]]["kind"] != "combat":
-        return reach(loc["k"], loc["rank"])
-    return fight(loc["rank"]) and (not loc["boss"] or armor(loc["rank"] + 1))
+    def gear(r, kind="any"):
+        weapon, tool = crafts("blacksmithing", "mining", r), crafts("engineering", "mining", r)
+        if kind != "any":
+            return weapon if kind == "weapon" else tool
+        return weapon or tool or crafts("leatherworking", "skinning", r) or crafts("tailoring", "combat", r)
+
+    def mat(n):
+        m = MATERIAL[n]
+        if m["profession"] == "combat":
+            return fight(m["rank"])
+        if m["profession"] == "enchanting":
+            return gear(m["rank"], m["from"])
+        return R(m["profession"], m["rank"] + 1)
+
+    def recipe(k, r, slot):
+        e = RECIPE_AT[(k, r, slot)]
+        return R(k, r + 1) and (gear(r) if e["role"] == "Disenchant" else all(mat(n) for n in e["reagents"]))
+
+    kind = PROFS[loc["k"]]["kind"]
+    if kind == "gathering":
+        return R(loc["k"], loc["rank"] + 1)
+    if kind == "combat":
+        if loc.get("milestone"):
+            return fight(loc["rank"])
+        return fight(loc["rank"]) and (not loc["boss"] or armor(loc["rank"] + 1))
+    if loc.get("milestone"):
+        return recipe(loc["k"], loc["rank"], 0) and recipe(loc["k"], loc["rank"], 2)
+    return recipe(loc["k"], loc["rank"], loc["slot"])
 
 
 def solo_placement(rng, start, goal):
@@ -972,6 +1266,13 @@ def options_report():
     return "\n".join(out)
 
 
+def rag_try_cost(tries):
+    """Time to beat Ragnaros in `tries` attempts: each failed one waits out the cooldown, which
+    counts from the fight's start and covers the corpse run."""
+    r = BAL["ragnaros"]
+    return (tries - 1) * max(r["cooldown_minutes"], r["fight_minutes"]) * 60 + r["fight_minutes"] * 60
+
+
 def pool_report():
     t0 = seed(pool=False, delay=0).ragnaros_ready
     full = seed(delay=0).ragnaros_ready
@@ -983,15 +1284,15 @@ def pool_report():
            "| Item | Count | Time saved, all copies | Per copy |", "| --- | --- | --- | --- |"]
     for group in ("useful", "filler"):
         for name, spec in cfg[group].items():
-            t = Sim("Normal", build_pool(t0, {name}), delay=0).run().ragnaros_ready
+            t = Sim("Normal", build_pool(t0, {name}), delay=0, attention="ramp").run().ragnaros_ready
             out.append(f"| {name} ({group}) | {spec['count']} | {fmt_t(max(0, t0 - t))} | {(t0 - t) / spec['count'] / 60:.1f} min |")
     return "\n".join(out)
 
 
 def buffs_report():
     on, off = seed(), seed(buffs=False)
-    return "\n".join(["## Potions and food", "",
-                      f"With potions and food used automatically: **{fmt_t(on.ragnaros_ready)}**. "
+    return "\n".join(["## Potions, food and bandages", "",
+                      f"With potions, food and bandages used automatically: **{fmt_t(on.ragnaros_ready)}**. "
                       f"Without any: {fmt_t(off.ragnaros_ready)} "
                       f"({(1 - on.ragnaros_ready / off.ragnaros_ready) * 100:.0f}% faster with them). "
                       f"Deaths: {on.deaths:.0f} with, {off.deaths:.0f} without."])
@@ -1019,12 +1320,12 @@ def schedule_report():
         sim.set_up_for_offline = mark
         sim.run(limit_h=24 * 2 + active)
         out.append(sum(sim.level.values()))
-        return out + [3300] * (3 - len(out))
+        return out + [len(PROFS) * 300] * (3 - len(out))
 
     rows = [("No offline progress (Rested XP only)", "repeat", 0), ("Repeat last action, 8 h cap (chosen)", "repeat", 8),
             ("Smart (keeps choosing), 8 h cap (rejected: too strong)", "auto", 8)]
     out = ["## Offline time and play schedules", "",
-           "Total skill levels (all 11 professions, 3300 = everything maxed) at the end of each day's play "
+           f"Total skill levels (all {len(PROFS)} professions, {len(PROFS) * 300} = everything maxed) at the end of each day's play "
            "session, for someone who opens the page this many hours a day. Before closing, the player sets "
            "both slots on something worth repeating. Time past the offline cap becomes Rested XP.", "",
            "| Open per day | While closed | Day 1 | Day 2 | Day 3 |", "| --- | --- | --- | --- | --- |"]
@@ -1054,7 +1355,7 @@ def trinket_report():
     """The Darkmoon Card: how likely a game finds it, and how much time it saves when it does."""
     find = BAL["trinket"]["find_chance"]
     out = ["## Darkmoon Card (hidden legendary trinket)", "",
-           f"Each skill point has a {find:.1%} chance to find it; once worn, each skill point has a "
+           f"Each skill point has a {find:.3%} chance to find it; once worn, each skill point has a "
            f"{BAL['trinket']['bonus_chance']:.0%} chance to give one more (never past the rank's cap). "
            "Extra points don't roll again. Time saved by when in the game it's found:", "",
            "| Speed | Skill points in a game | Chance to find it | Found at the start | A quarter in | Halfway | Three quarters in |",
@@ -1111,34 +1412,39 @@ def ragnaros_report():
     r, c = BAL["ragnaros"], BAL["combat"]
     rag = {"trait": "Tough"}
 
-    def win(weapon_rank, armor_rank, fr_pieces, consumables):
+    def win(gear, extras, fr_pieces, consumables, tf=False):
         sim = Sim("Normal")
-        sim.weapons = {"Axe": weapon_rank}
+        sim.weapons, sim.thunderfury = {"Axe": gear}, tf
+        sim.level["combat"] = 300
+        if extras:      # Artisan enchants and a Damage elixir
+            sim.enchants = {"Weapon enchant": 3, "Armor enchant": 3}
+            sim.buff["Damage elixir"] = (1e12, 3)
         fr_items = [f for f in DATA["fire_resistance_set"] if f.get("fire_resistance")]
         fr_items.sort(key=lambda f: -f["fire_resistance"])
         worn = fr_items[:fr_pieces]
         fr = sum(f["fire_resistance"] for f in worn) + (r["potion_fr"] + r["food_fr"] if consumables else 0)
-        armor = [r["fr_armor_rank"]] * len(worn) + [armor_rank] * (7 - len(worn))
-        dps, hp = sim.weapon_dps("Tough"), sim.armor_hp(armor)
+        sim.armor = {s: gear for s in ARMOR_SLOTS}
+        dps, hp = sim.weapon_dps("Tough") * (1 + sim.buff_value("Damage elixir")), sim.max_hp()
+        if extras:      # an Artisan Heavy bandage and the best Healing Potion
+            hp += BAL["first_aid"]["bandage_hp"][3][1] + BAL["first_aid"]["potion_hp"][3][1]
         chance = (r["max_win"] * min(1, dps / r["dps_need"]) ** 2 * min(1, hp / r["hp_need"])
                   * (r["fr_floor"] + (1 - r["fr_floor"]) * min(1, fr / r["fr_need"]) ** 2))
         tries = 1 / chance if chance > 0 else float("inf")
-        cost = tries * r["fight_minutes"] * 60 + (tries - 1) * c["death_time"]
+        cost = rag_try_cost(tries)
         return chance, cost, fr, f"{dps:.0f} / {hp:,.0f}"
 
     out = ["## Ragnaros", "",
            f"Win chance per attempt (fights last {r['fight_minutes']} min). Weapon: an Axe of that rank (Ragnaros is Tough). "
-           "Fire Resistance pieces replace main-set armor; the rest is main-set armor of the same rank.", "",
-           "| Gear rank | FR pieces | Potion + food | Fire Resistance | DPS / HP | Win chance | Expected time to win |",
-           "| --- | --- | --- | --- | --- | --- | --- |"]
-    for gear in (2, 3):
-        for pieces in (0, 3, 5, 7):
-            for cons in (False, True):
-                if pieces == 0 and cons:
-                    continue
-                ch, cost, fr, power = win(gear, gear, pieces, cons)
-                out.append(f"| {DATA['ranks'][gear]['name']} | {pieces}/7 | {'yes' if cons else 'no'} | {fr} | "
-                           f"{power} | {ch:.0%} | {fmt_t(cost) if ch > 0.001 else 'never'} |")
+           "Combat at 300. A full Artisan armor set (without epic armor there's no chance at all). The Fire Resistance gear is worn over it for the fight. "
+           "Extras: Artisan Weapon and Armor enchants, an Artisan Damage elixir, and the best Artisan bandage and Healing Potion. The last row swaps the Axe for Thunderfury.", "",
+           "| Weapon | Extras | FR pieces | Potion + food | Fire Resistance | DPS / HP | Win chance | Expected time to win |",
+           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    rows = [(extras, pieces, cons, False) for extras in (False, True) for pieces in (0, 4, 7)
+            for cons in (False, True) if pieces or not cons] + [(True, 7, True, True)]
+    for extras, pieces, cons, tf in rows:
+        ch, cost, fr, power = win(3, extras, pieces, cons, tf)
+        out.append(f"| {'Thunderfury' if tf else 'Artisan'} | {'yes' if extras else 'no'} | {pieces}/7 | {'yes' if cons else 'no'} | {fr} | "
+                   f"{power} | {ch:.0%} | {fmt_t(cost) if ch > 0.001 else 'never'} |")
     return "\n".join(out)
 
 

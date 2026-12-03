@@ -115,6 +115,22 @@
    "title": "Cook",
    "icon": "inv_misc_food_15",
    "source": "fishing"
+  },
+  {
+   "key": "first_aid",
+   "name": "First Aid",
+   "kind": "crafting",
+   "title": "Medic",
+   "icon": "spell_holy_sealofsacrifice",
+   "source": "combat"
+  },
+  {
+   "key": "enchanting",
+   "name": "Enchanting",
+   "kind": "crafting",
+   "title": "Enchanter",
+   "icon": "trade_engraving",
+   "source": null
   }
  ],
  "materials": [
@@ -869,6 +885,150 @@
    "slot": null,
    "unlock": 225,
    "note": "dropped by every creature"
+  },
+  {
+   "name": "Strange Dust",
+   "id": 10940,
+   "icon": "inv_enchant_duststrange",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": null,
+   "unlock": 1,
+   "from": "any"
+  },
+  {
+   "name": "Soul Dust",
+   "id": 11083,
+   "icon": "inv_enchant_dustsoul",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": null,
+   "unlock": 75,
+   "from": "any"
+  },
+  {
+   "name": "Vision Dust",
+   "id": 11137,
+   "icon": "inv_enchant_dustvision",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": null,
+   "unlock": 150,
+   "from": "any"
+  },
+  {
+   "name": "Dream Dust",
+   "id": 11176,
+   "icon": "inv_enchant_dustdream",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": null,
+   "unlock": 225,
+   "from": "any"
+  },
+  {
+   "name": "Lesser Magic Essence",
+   "id": 10938,
+   "icon": "inv_enchant_essencemagicsmall",
+   "quality": 2,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": null,
+   "unlock": 1,
+   "from": "weapon"
+  },
+  {
+   "name": "Lesser Mystic Essence",
+   "id": 11134,
+   "icon": "inv_enchant_essencemysticalsmall",
+   "quality": 2,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": null,
+   "unlock": 75,
+   "from": "weapon"
+  },
+  {
+   "name": "Lesser Nether Essence",
+   "id": 11174,
+   "icon": "inv_enchant_essencenethersmall",
+   "quality": 2,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": null,
+   "unlock": 150,
+   "from": "weapon"
+  },
+  {
+   "name": "Lesser Eternal Essence",
+   "id": 16202,
+   "icon": "inv_enchant_essenceeternalsmall",
+   "quality": 2,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": null,
+   "unlock": 225,
+   "from": "weapon"
+  },
+  {
+   "name": "Small Glimmering Shard",
+   "id": 10978,
+   "icon": "inv_enchant_shardglimmeringsmall",
+   "quality": 3,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": null,
+   "unlock": 1,
+   "from": "tool"
+  },
+  {
+   "name": "Large Glowing Shard",
+   "id": 11139,
+   "icon": "inv_enchant_shardglowinglarge",
+   "quality": 3,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": null,
+   "unlock": 75,
+   "from": "tool"
+  },
+  {
+   "name": "Large Radiant Shard",
+   "id": 11178,
+   "icon": "inv_enchant_shardradientlarge",
+   "quality": 3,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": null,
+   "unlock": 150,
+   "from": "tool"
+  },
+  {
+   "name": "Large Brilliant Shard",
+   "id": 14344,
+   "icon": "inv_enchant_shardbrilliantlarge",
+   "quality": 3,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": null,
+   "unlock": 225,
+   "from": "tool"
   }
  ],
  "mobs": [
@@ -2307,16 +2467,16 @@
    ]
   },
   {
-   "name": "Minor Healing Potion",
-   "id": 118,
-   "icon": "inv_potion_49",
+   "name": "Swiftness Potion",
+   "id": 2459,
+   "icon": "inv_potion_95",
    "quality": 1,
-   "sell": 5,
+   "sell": 25,
    "profession": "alchemy",
    "rank": 0,
    "slot": 0,
    "unlock": 1,
-   "role": "Healing",
+   "role": "Gathering elixir",
    "reagents": [
     "Peacebloom"
    ]
@@ -2331,26 +2491,10 @@
    "rank": 0,
    "slot": 1,
    "unlock": 21,
-   "role": "Combat elixir",
+   "role": "Damage elixir",
    "reagents": [
     "Peacebloom",
     "Silverleaf"
-   ]
-  },
-  {
-   "name": "Swiftness Potion",
-   "id": 2459,
-   "icon": "inv_potion_95",
-   "quality": 1,
-   "sell": 25,
-   "profession": "alchemy",
-   "rank": 0,
-   "slot": 2,
-   "unlock": 41,
-   "role": "Gathering speed",
-   "reagents": [
-    "Silverleaf",
-    "Earthroot"
    ]
   },
   {
@@ -2361,25 +2505,41 @@
    "sell": 100,
    "profession": "alchemy",
    "rank": 0,
+   "slot": 2,
+   "unlock": 41,
+   "role": "Crafting elixir",
+   "reagents": [
+    "Silverleaf",
+    "Earthroot"
+   ]
+  },
+  {
+   "name": "Minor Magic Resistance Potion",
+   "id": 3384,
+   "icon": "inv_potion_08",
+   "quality": 1,
+   "sell": 20,
+   "profession": "alchemy",
+   "rank": 0,
    "slot": 3,
    "unlock": 56,
-   "role": "Crafting speed",
+   "role": "Cleansing potion",
    "reagents": [
     "Earthroot",
     "Mageroyal"
    ]
   },
   {
-   "name": "Healing Potion",
-   "id": 929,
-   "icon": "inv_potion_51",
+   "name": "Free Action Potion",
+   "id": 5634,
+   "icon": "inv_potion_04",
    "quality": 1,
    "sell": 75,
    "profession": "alchemy",
    "rank": 1,
    "slot": 0,
    "unlock": 75,
-   "role": "Healing",
+   "role": "Gathering elixir",
    "reagents": [
     "Briarthorn"
    ]
@@ -2394,26 +2554,10 @@
    "rank": 1,
    "slot": 1,
    "unlock": 95,
-   "role": "Combat elixir",
+   "role": "Damage elixir",
    "reagents": [
     "Briarthorn",
     "Bruiseweed"
-   ]
-  },
-  {
-   "name": "Free Action Potion",
-   "id": 5634,
-   "icon": "inv_potion_04",
-   "quality": 1,
-   "sell": 75,
-   "profession": "alchemy",
-   "rank": 1,
-   "slot": 2,
-   "unlock": 115,
-   "role": "Gathering speed",
-   "reagents": [
-    "Bruiseweed",
-    "Wild Steelbloom"
    ]
   },
   {
@@ -2424,25 +2568,41 @@
    "sell": 1000,
    "profession": "alchemy",
    "rank": 1,
+   "slot": 2,
+   "unlock": 115,
+   "role": "Crafting elixir",
+   "reagents": [
+    "Bruiseweed",
+    "Wild Steelbloom"
+   ]
+  },
+  {
+   "name": "Elixir of Poison Resistance",
+   "id": 3386,
+   "icon": "inv_potion_12",
+   "quality": 1,
+   "sell": 35,
+   "profession": "alchemy",
+   "rank": 1,
    "slot": 3,
    "unlock": 130,
-   "role": "Crafting speed",
+   "role": "Cleansing potion",
    "reagents": [
     "Wild Steelbloom",
     "Kingsblood"
    ]
   },
   {
-   "name": "Superior Healing Potion",
-   "id": 3928,
-   "icon": "inv_potion_53",
+   "name": "Elixir of Agility",
+   "id": 8949,
+   "icon": "inv_potion_93",
    "quality": 1,
-   "sell": 250,
+   "sell": 200,
    "profession": "alchemy",
    "rank": 2,
    "slot": 0,
    "unlock": 150,
-   "role": "Healing",
+   "role": "Gathering elixir",
    "reagents": [
     "Fadeleaf"
    ]
@@ -2457,26 +2617,10 @@
    "rank": 2,
    "slot": 1,
    "unlock": 170,
-   "role": "Combat elixir",
+   "role": "Damage elixir",
    "reagents": [
     "Fadeleaf",
     "Goldthorn"
-   ]
-  },
-  {
-   "name": "Elixir of Agility",
-   "id": 8949,
-   "icon": "inv_potion_93",
-   "quality": 1,
-   "sell": 200,
-   "profession": "alchemy",
-   "rank": 2,
-   "slot": 2,
-   "unlock": 190,
-   "role": "Gathering speed",
-   "reagents": [
-    "Goldthorn",
-    "Khadgar's Whisker"
    ]
   },
   {
@@ -2487,25 +2631,41 @@
    "sell": 1000,
    "profession": "alchemy",
    "rank": 2,
+   "slot": 2,
+   "unlock": 190,
+   "role": "Crafting elixir",
+   "reagents": [
+    "Goldthorn",
+    "Khadgar's Whisker"
+   ]
+  },
+  {
+   "name": "Restorative Potion",
+   "id": 9030,
+   "icon": "inv_potion_01",
+   "quality": 1,
+   "sell": 200,
+   "profession": "alchemy",
+   "rank": 2,
    "slot": 3,
    "unlock": 205,
-   "role": "Crafting speed",
+   "role": "Cleansing potion",
    "reagents": [
     "Khadgar's Whisker",
     "Purple Lotus"
    ]
   },
   {
-   "name": "Major Healing Potion",
-   "id": 13446,
-   "icon": "inv_potion_54",
+   "name": "Living Action Potion",
+   "id": 20008,
+   "icon": "inv_potion_07",
    "quality": 1,
-   "sell": 1000,
+   "sell": 600,
    "profession": "alchemy",
    "rank": 3,
    "slot": 0,
    "unlock": 225,
-   "role": "Healing",
+   "role": "Gathering elixir",
    "reagents": [
     "Sungrass"
    ]
@@ -2520,26 +2680,10 @@
    "rank": 3,
    "slot": 1,
    "unlock": 245,
-   "role": "Combat elixir",
+   "role": "Damage elixir",
    "reagents": [
     "Sungrass",
     "Dreamfoil"
-   ]
-  },
-  {
-   "name": "Living Action Potion",
-   "id": 20008,
-   "icon": "inv_potion_07",
-   "quality": 1,
-   "sell": 600,
-   "profession": "alchemy",
-   "rank": 3,
-   "slot": 2,
-   "unlock": 265,
-   "role": "Gathering speed",
-   "reagents": [
-    "Dreamfoil",
-    "Mountain Silversage"
    ]
   },
   {
@@ -2550,9 +2694,25 @@
    "sell": 1250,
    "profession": "alchemy",
    "rank": 3,
+   "slot": 2,
+   "unlock": 265,
+   "role": "Crafting elixir",
+   "reagents": [
+    "Dreamfoil",
+    "Mountain Silversage"
+   ]
+  },
+  {
+   "name": "Purification Potion",
+   "id": 13462,
+   "icon": "inv_potion_31",
+   "quality": 1,
+   "sell": 750,
+   "profession": "alchemy",
+   "rank": 3,
    "slot": 3,
    "unlock": 280,
-   "role": "Crafting speed",
+   "role": "Cleansing potion",
    "reagents": [
     "Mountain Silversage",
     "Black Lotus"
@@ -2583,7 +2743,7 @@
    "rank": 0,
    "slot": 1,
    "unlock": 21,
-   "role": "Combat food",
+   "role": "Combat XP food",
    "reagents": [
     "Raw Slitherskin Mackerel"
    ]
@@ -2613,7 +2773,7 @@
    "rank": 0,
    "slot": 3,
    "unlock": 56,
-   "role": "Combat food",
+   "role": "Feast",
    "reagents": [
     "Raw Loch Frenzy"
    ]
@@ -2643,7 +2803,7 @@
    "rank": 1,
    "slot": 1,
    "unlock": 95,
-   "role": "Combat food",
+   "role": "Combat XP food",
    "reagents": [
     "Raw Rainbow Fin Albacore"
    ]
@@ -2673,7 +2833,7 @@
    "rank": 1,
    "slot": 3,
    "unlock": 130,
-   "role": "Combat food",
+   "role": "Feast",
    "reagents": [
     "Raw Sagefish",
     "Raw Rainbow Fin Albacore"
@@ -2704,7 +2864,7 @@
    "rank": 2,
    "slot": 1,
    "unlock": 170,
-   "role": "Combat food",
+   "role": "Combat XP food",
    "reagents": [
     "Raw Mithril Head Trout"
    ]
@@ -2734,7 +2894,7 @@
    "rank": 2,
    "slot": 3,
    "unlock": 205,
-   "role": "Combat food",
+   "role": "Feast",
    "reagents": [
     "Raw Redgill"
    ]
@@ -2764,7 +2924,7 @@
    "rank": 3,
    "slot": 1,
    "unlock": 245,
-   "role": "Combat food",
+   "role": "Combat XP food",
    "reagents": [
     "Raw Sunscale Salmon"
    ]
@@ -2794,26 +2954,551 @@
    "rank": 3,
    "slot": 3,
    "unlock": 280,
-   "role": "Combat food",
+   "role": "Feast",
    "reagents": [
     "Raw Glossy Mightfish"
+   ]
+  },
+  {
+   "name": "Linen Bandage",
+   "id": 1251,
+   "icon": "inv_misc_bandage_15",
+   "quality": 1,
+   "sell": 10,
+   "profession": "first_aid",
+   "rank": 0,
+   "slot": 0,
+   "unlock": 1,
+   "role": "Bandage",
+   "reagents": [
+    "Linen Cloth"
+   ]
+  },
+  {
+   "name": "Minor Healing Potion",
+   "id": 118,
+   "icon": "inv_potion_49",
+   "quality": 1,
+   "sell": 5,
+   "profession": "first_aid",
+   "rank": 0,
+   "slot": 1,
+   "unlock": 21,
+   "role": "Healing",
+   "reagents": [
+    "Peacebloom"
+   ]
+  },
+  {
+   "name": "Heavy Linen Bandage",
+   "id": 2581,
+   "icon": "inv_misc_bandage_18",
+   "quality": 1,
+   "sell": 20,
+   "profession": "first_aid",
+   "rank": 0,
+   "slot": 2,
+   "unlock": 41,
+   "role": "Heavy bandage",
+   "reagents": [
+    "Linen Cloth"
+   ]
+  },
+  {
+   "name": "Lesser Healing Potion",
+   "id": 858,
+   "icon": "inv_potion_50",
+   "quality": 1,
+   "sell": 25,
+   "profession": "first_aid",
+   "rank": 0,
+   "slot": 3,
+   "unlock": 56,
+   "role": "Healing",
+   "reagents": [
+    "Silverleaf",
+    "Earthroot"
+   ]
+  },
+  {
+   "name": "Silk Bandage",
+   "id": 6450,
+   "icon": "inv_misc_bandage_01",
+   "quality": 1,
+   "sell": 200,
+   "profession": "first_aid",
+   "rank": 1,
+   "slot": 0,
+   "unlock": 75,
+   "role": "Bandage",
+   "reagents": [
+    "Silk Cloth"
+   ]
+  },
+  {
+   "name": "Healing Potion",
+   "id": 929,
+   "icon": "inv_potion_51",
+   "quality": 1,
+   "sell": 75,
+   "profession": "first_aid",
+   "rank": 1,
+   "slot": 1,
+   "unlock": 95,
+   "role": "Healing",
+   "reagents": [
+    "Briarthorn"
+   ]
+  },
+  {
+   "name": "Heavy Silk Bandage",
+   "id": 6451,
+   "icon": "inv_misc_bandage_02",
+   "quality": 1,
+   "sell": 400,
+   "profession": "first_aid",
+   "rank": 1,
+   "slot": 2,
+   "unlock": 115,
+   "role": "Heavy bandage",
+   "reagents": [
+    "Silk Cloth"
+   ]
+  },
+  {
+   "name": "Greater Healing Potion",
+   "id": 1710,
+   "icon": "inv_potion_52",
+   "quality": 1,
+   "sell": 125,
+   "profession": "first_aid",
+   "rank": 1,
+   "slot": 3,
+   "unlock": 130,
+   "role": "Healing",
+   "reagents": [
+    "Bruiseweed",
+    "Wild Steelbloom"
+   ]
+  },
+  {
+   "name": "Mageweave Bandage",
+   "id": 8544,
+   "icon": "inv_misc_bandage_19",
+   "quality": 1,
+   "sell": 400,
+   "profession": "first_aid",
+   "rank": 2,
+   "slot": 0,
+   "unlock": 150,
+   "role": "Bandage",
+   "reagents": [
+    "Mageweave Cloth"
+   ]
+  },
+  {
+   "name": "Superior Healing Potion",
+   "id": 3928,
+   "icon": "inv_potion_53",
+   "quality": 1,
+   "sell": 250,
+   "profession": "first_aid",
+   "rank": 2,
+   "slot": 1,
+   "unlock": 170,
+   "role": "Healing",
+   "reagents": [
+    "Fadeleaf"
+   ]
+  },
+  {
+   "name": "Heavy Mageweave Bandage",
+   "id": 8545,
+   "icon": "inv_misc_bandage_20",
+   "quality": 1,
+   "sell": 600,
+   "profession": "first_aid",
+   "rank": 2,
+   "slot": 2,
+   "unlock": 190,
+   "role": "Heavy bandage",
+   "reagents": [
+    "Mageweave Cloth"
+   ]
+  },
+  {
+   "name": "Combat Healing Potion",
+   "id": 18839,
+   "icon": "inv_potion_39",
+   "quality": 1,
+   "sell": 250,
+   "profession": "first_aid",
+   "rank": 2,
+   "slot": 3,
+   "unlock": 205,
+   "role": "Healing",
+   "reagents": [
+    "Goldthorn",
+    "Khadgar's Whisker"
+   ]
+  },
+  {
+   "name": "Runecloth Bandage",
+   "id": 14529,
+   "icon": "inv_misc_bandage_11",
+   "quality": 1,
+   "sell": 500,
+   "profession": "first_aid",
+   "rank": 3,
+   "slot": 0,
+   "unlock": 225,
+   "role": "Bandage",
+   "reagents": [
+    "Runecloth"
+   ]
+  },
+  {
+   "name": "Major Healing Potion",
+   "id": 13446,
+   "icon": "inv_potion_54",
+   "quality": 1,
+   "sell": 1000,
+   "profession": "first_aid",
+   "rank": 3,
+   "slot": 1,
+   "unlock": 245,
+   "role": "Healing",
+   "reagents": [
+    "Sungrass"
+   ]
+  },
+  {
+   "name": "Heavy Runecloth Bandage",
+   "id": 14530,
+   "icon": "inv_misc_bandage_12",
+   "quality": 1,
+   "sell": 1000,
+   "profession": "first_aid",
+   "rank": 3,
+   "slot": 2,
+   "unlock": 265,
+   "role": "Heavy bandage",
+   "reagents": [
+    "Runecloth"
+   ]
+  },
+  {
+   "name": "Major Rejuvenation Potion",
+   "id": 18253,
+   "icon": "inv_potion_47",
+   "quality": 1,
+   "sell": 15,
+   "profession": "first_aid",
+   "rank": 3,
+   "slot": 3,
+   "unlock": 280,
+   "role": "Healing",
+   "reagents": [
+    "Dreamfoil",
+    "Mountain Silversage"
+   ]
+  },
+  {
+   "name": "Disenchant Apprentice Gear",
+   "id": null,
+   "icon": "inv_enchant_disenchant",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": 0,
+   "unlock": 1,
+   "role": "Disenchant",
+   "reagents": []
+  },
+  {
+   "name": "Enchant Chest - Minor Health",
+   "id": 7420,
+   "icon": "spell_holy_greaterheal",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": 1,
+   "unlock": 21,
+   "role": "Armor enchant",
+   "reagents": [
+    "Strange Dust"
+   ]
+  },
+  {
+   "name": "Enchant Weapon - Minor Striking",
+   "id": 7788,
+   "icon": "spell_nature_strength",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": 2,
+   "unlock": 41,
+   "role": "Weapon enchant",
+   "reagents": [
+    "Strange Dust",
+    "Lesser Magic Essence"
+   ]
+  },
+  {
+   "name": "Enchant Tools - Minor Proficiency",
+   "id": null,
+   "icon": "spell_nature_swiftness",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 0,
+   "slot": 3,
+   "unlock": 56,
+   "role": "Tool enchant",
+   "reagents": [
+    "Strange Dust",
+    "Small Glimmering Shard"
+   ]
+  },
+  {
+   "name": "Disenchant Journeyman Gear",
+   "id": null,
+   "icon": "inv_enchant_disenchant",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": 0,
+   "unlock": 75,
+   "role": "Disenchant",
+   "reagents": []
+  },
+  {
+   "name": "Enchant Chest - Health",
+   "id": 7857,
+   "icon": "spell_holy_greaterheal",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": 1,
+   "unlock": 95,
+   "role": "Armor enchant",
+   "reagents": [
+    "Soul Dust"
+   ]
+  },
+  {
+   "name": "Enchant Weapon - Lesser Striking",
+   "id": 13503,
+   "icon": "spell_nature_strength",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": 2,
+   "unlock": 115,
+   "role": "Weapon enchant",
+   "reagents": [
+    "Soul Dust",
+    "Lesser Mystic Essence"
+   ]
+  },
+  {
+   "name": "Enchant Tools - Lesser Proficiency",
+   "id": null,
+   "icon": "spell_nature_swiftness",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 1,
+   "slot": 3,
+   "unlock": 130,
+   "role": "Tool enchant",
+   "reagents": [
+    "Soul Dust",
+    "Large Glowing Shard"
+   ]
+  },
+  {
+   "name": "Disenchant Expert Gear",
+   "id": null,
+   "icon": "inv_enchant_disenchant",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": 0,
+   "unlock": 150,
+   "role": "Disenchant",
+   "reagents": []
+  },
+  {
+   "name": "Enchant Chest - Greater Health",
+   "id": 13640,
+   "icon": "spell_holy_greaterheal",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": 1,
+   "unlock": 170,
+   "role": "Armor enchant",
+   "reagents": [
+    "Vision Dust"
+   ]
+  },
+  {
+   "name": "Enchant Weapon - Striking",
+   "id": 13693,
+   "icon": "spell_nature_strength",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": 2,
+   "unlock": 190,
+   "role": "Weapon enchant",
+   "reagents": [
+    "Vision Dust",
+    "Lesser Nether Essence"
+   ]
+  },
+  {
+   "name": "Enchant Tools - Proficiency",
+   "id": null,
+   "icon": "spell_nature_swiftness",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 2,
+   "slot": 3,
+   "unlock": 205,
+   "role": "Tool enchant",
+   "reagents": [
+    "Vision Dust",
+    "Large Radiant Shard"
+   ]
+  },
+  {
+   "name": "Disenchant Artisan Gear",
+   "id": null,
+   "icon": "inv_enchant_disenchant",
+   "quality": 1,
+   "sell": 0,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": 0,
+   "unlock": 225,
+   "role": "Disenchant",
+   "reagents": []
+  },
+  {
+   "name": "Enchant Chest - Major Health",
+   "id": 20026,
+   "icon": "spell_holy_greaterheal",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": 1,
+   "unlock": 245,
+   "role": "Armor enchant",
+   "reagents": [
+    "Dream Dust"
+   ]
+  },
+  {
+   "name": "Enchant Weapon - Superior Striking",
+   "id": 20031,
+   "icon": "spell_nature_strength",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": 2,
+   "unlock": 265,
+   "role": "Weapon enchant",
+   "reagents": [
+    "Dream Dust",
+    "Lesser Eternal Essence"
+   ]
+  },
+  {
+   "name": "Enchant Tools - Greater Proficiency",
+   "id": null,
+   "icon": "spell_nature_swiftness",
+   "quality": 1,
+   "sell": 0,
+   "spell": true,
+   "profession": "enchanting",
+   "rank": 3,
+   "slot": 3,
+   "unlock": 280,
+   "role": "Tool enchant",
+   "reagents": [
+    "Dream Dust",
+    "Large Brilliant Shard"
    ]
   }
  ],
  "fire_resistance_set": [
   {
-   "name": "Molten Helm",
-   "id": 16983,
-   "icon": "inv_helmet_08",
-   "quality": 4,
-   "sell": 25709,
-   "fire_resistance": 29,
-   "profession": "leatherworking",
+   "name": "Fire Goggles",
+   "id": 10500,
+   "icon": "inv_helmet_47",
+   "quality": 2,
+   "sell": 3478,
+   "fire_resistance": 15,
+   "profession": "engineering",
    "slot": "Head",
    "unlock": 280,
    "reagents": [
-    "Rugged Leather",
-    "Black Dragonscale",
+    "Thorium Ore",
+    "Star Ruby"
+   ]
+  },
+  {
+   "name": "Flarecore Mantle",
+   "id": 16980,
+   "icon": "inv_shoulder_23",
+   "quality": 4,
+   "sell": 21365,
+   "fire_resistance": 20,
+   "profession": "tailoring",
+   "slot": "Shoulder",
+   "unlock": 280,
+   "reagents": [
+    "Runecloth",
+    "Star Ruby"
+   ]
+  },
+  {
+   "name": "Cloak of Fire",
+   "id": 14134,
+   "icon": "inv_misc_cape_18",
+   "quality": 3,
+   "sell": 11280,
+   "fire_resistance": 14,
+   "profession": "tailoring",
+   "slot": "Back",
+   "unlock": 280,
+   "reagents": [
+    "Runecloth",
     "Star Ruby"
    ]
   },
@@ -2823,7 +3508,7 @@
    "icon": "inv_chest_leather_07",
    "quality": 2,
    "sell": 17275,
-   "fire_resistance": 20,
+   "fire_resistance": 18,
    "profession": "leatherworking",
    "slot": "Chest",
    "unlock": 280,
@@ -2834,18 +3519,34 @@
    ]
   },
   {
-   "name": "Volcanic Leggings",
-   "id": 15054,
-   "icon": "inv_pants_06",
-   "quality": 2,
-   "sell": 14559,
+   "name": "Dark Iron Gauntlets",
+   "id": 19164,
+   "icon": "inv_gauntlets_22",
+   "quality": 4,
+   "sell": 22425,
    "fire_resistance": 20,
-   "profession": "leatherworking",
+   "profession": "blacksmithing",
+   "slot": "Hands",
+   "unlock": 280,
+   "reagents": [
+    "Thorium Ore",
+    "Truesilver Ore",
+    "Star Ruby"
+   ]
+  },
+  {
+   "name": "Dark Iron Leggings",
+   "id": 17013,
+   "icon": "inv_pants_04",
+   "quality": 4,
+   "sell": 26441,
+   "fire_resistance": 22,
+   "profession": "blacksmithing",
    "slot": "Legs",
    "unlock": 280,
    "reagents": [
-    "Rugged Leather",
-    "Black Dragonscale",
+    "Thorium Ore",
+    "Truesilver Ore",
     "Star Ruby"
    ]
   },
@@ -2855,58 +3556,13 @@
    "icon": "inv_boots_07",
    "quality": 4,
    "sell": 24397,
-   "fire_resistance": 24,
+   "fire_resistance": 18,
    "profession": "leatherworking",
    "slot": "Feet",
    "unlock": 280,
    "reagents": [
     "Rugged Leather",
     "Devilsaur Leather",
-    "Star Ruby"
-   ]
-  },
-  {
-   "name": "Cloak of Fire",
-   "id": 14134,
-   "icon": "inv_misc_cape_18",
-   "quality": 3,
-   "sell": 11280,
-   "fire_resistance": 6,
-   "profession": "tailoring",
-   "slot": "Back",
-   "unlock": 280,
-   "reagents": [
-    "Runecloth",
-    "Star Ruby"
-   ]
-  },
-  {
-   "name": "Flarecore Mantle",
-   "id": 16980,
-   "icon": "inv_shoulder_23",
-   "quality": 4,
-   "sell": 21365,
-   "fire_resistance": 24,
-   "profession": "tailoring",
-   "slot": "Shoulder",
-   "unlock": 280,
-   "reagents": [
-    "Runecloth",
-    "Star Ruby"
-   ]
-  },
-  {
-   "name": "Flarecore Gloves",
-   "id": 16979,
-   "icon": "inv_gauntlets_26",
-   "quality": 4,
-   "sell": 14902,
-   "fire_resistance": 25,
-   "profession": "tailoring",
-   "slot": "Hands",
-   "unlock": 280,
-   "reagents": [
-    "Runecloth",
     "Star Ruby"
    ]
   },

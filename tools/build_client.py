@@ -4,7 +4,7 @@ content (data/game_data.json) and every balance number (data/balance.json). One 
 file: it runs on GitHub Pages and also when opened straight from your computer.
 
 Usage:
-    python tools/build_client.py                       # local build, footer says "Development version"
+    python tools/build_client.py                       # local build, footer says "Development Version"
     python tools/build_client.py --version 2026.11.13  # what the release workflow runs (footer: "Version 2026.11.13")
     python tools/build_client.py --version 2026.11.13 --out site/client/index.html
 """
@@ -22,7 +22,7 @@ OUT = ROOT / "client" / "index.html"
 
 # Only what the page uses, to keep it small.
 KEEP = {
-    "materials": ("name", "icon", "quality", "sell", "profession", "rank", "slot", "unlock"),
+    "materials": ("name", "icon", "quality", "sell", "profession", "rank", "slot", "unlock", "from"),
     "recipes": ("name", "icon", "quality", "sell", "profession", "rank", "slot", "unlock", "role", "reagents"),
     "fire_resistance_set": ("name", "icon", "quality", "profession", "slot", "unlock", "reagents", "fire_resistance"),
     "mobs": ("name", "level", "classification", "trait", "boss", "zone", "rank", "slot", "unlock", "image", "cloth", "sounds"),
@@ -50,7 +50,7 @@ RELEASES = "https://github.com/ChakraaThePanda/Archipelago-SkillUp/releases"
 def version_link(tag: str | None) -> str:
     """Footer text, linking to the release it was built from (or to every release for a local build)."""
     href = f"{RELEASES}/tag/{tag}" if tag else RELEASES
-    text = f"Version {tag.removeprefix('v')}" if tag else "Development version"
+    text = f"Version {tag.removeprefix('v')}" if tag else "Development Version"
     return f'<a class="ver" href="{html.escape(href)}" target="_blank" rel="noopener">{html.escape(text)}</a>'
 
 

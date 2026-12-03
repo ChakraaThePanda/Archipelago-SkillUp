@@ -40,9 +40,14 @@ PROF = {p.key: p for p in PROFESSIONS}
 GATHERING = [p for p in PROFESSIONS if p.kind == "gathering"]
 CRAFTING = [p for p in PROFESSIONS if p.kind == "crafting"]
 
-# Combat gear: Leatherworking and Tailoring make the 7 armor pieces; Ragnaros also needs these.
+# Materials by name (gathered, cloth, enchanting) and recipes by (profession, rank, slot), for the logic
+MATERIAL: dict[str, dict] = {m["name"]: m for m in _DATA["materials"]}
+RECIPE: dict[tuple[str, int, int], dict] = {(r["profession"], r["rank"], r["slot"]): r for r in _DATA["recipes"]}
+
+# Combat gear: Leatherworking and Tailoring make the 7 armor pieces. Ragnaros also needs these:
+# the Fire Resistance set (gear, potion and food), a good weapon, and bandages and Healing Potions.
 ARMOR_PROFS = ("leatherworking", "tailoring")
-RAGNAROS_CRAFTS = ("blacksmithing", "leatherworking", "tailoring", "alchemy", "cooking")
+RAGNAROS_CRAFTS = ("blacksmithing", "engineering", "leatherworking", "tailoring", "alchemy", "cooking", "first_aid")
 
 STARTING_PAIRS = {
     "mining": "blacksmithing",
@@ -86,12 +91,12 @@ for t in THINGS:
 for p in PROFESSIONS:
     for r in range(len(RANKS)):
         LOCATION_NAME_TO_ID[milestone(p, r)] = BASE_ID + 1000 + p.index * 100 + r * 10 + 9
-assert len(LOCATION_NAME_TO_ID) == len(THINGS) + len(PROFESSIONS) * len(RANKS) == 220
+assert len(LOCATION_NAME_TO_ID) == len(THINGS) + len(PROFESSIONS) * len(RANKS) == 260
 
 MOLTEN_CORE = "Molten Core"
 USEFUL = {  # name -> copies in the pool
-    "Speed Upgrade": 22,     # a free Shop Speed level for the profession with the fewest
-    "XP Upgrade": 22,        # a free Shop XP level for the profession with the fewest
+    "Speed Upgrade": 26,     # a free Shop Speed level for the profession with the fewest
+    "XP Upgrade": 26,        # a free Shop XP level for the profession with the fewest
     "Bag Upgrade": 8,        # +15% bag space per material
     "Better Sell Value": 3,  # +10% sell prices
 }

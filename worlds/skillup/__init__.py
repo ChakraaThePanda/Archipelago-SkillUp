@@ -35,7 +35,7 @@ class SkillUpWeb(WebWorld):
 
 class SkillUpWorld(World):
     """An idle game of Classic World of Warcraft professions, played in your browser. Gather,
-    craft and fight to level 11 professions; every profession rank is an item somewhere in the
+    craft and fight to level 13 professions; every profession rank is an item somewhere in the
     multiworld, and every first gather, first craft, first kill and rank reached sends a check."""
 
     game = GAME

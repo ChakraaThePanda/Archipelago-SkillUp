@@ -50,6 +50,9 @@ PROFESSIONS = [
     ("engineering", "Engineering", "crafting", "Engineer", "trade_engineering", "mining"),
     ("alchemy", "Alchemy", "crafting", "Alchemist", "trade_alchemy", "herbalism"),
     ("cooking", "Cooking", "crafting", "Cook", "inv_misc_food_15", "fishing"),
+    # added later: always at the end, since location and item IDs come from the list position
+    ("first_aid", "First Aid", "crafting", "Medic", "spell_holy_sealofsacrifice", "combat"),
+    ("enchanting", "Enchanting", "crafting", "Enchanter", "trade_engraving", None),
 ]
 
 # Gathered materials, 4 per rank in unlock order. Cloth comes from Combat (every creature).
@@ -80,6 +83,13 @@ GATHERED = {
     ],
 }
 CLOTH = ["Linen Cloth", "Silk Cloth", "Mageweave Cloth", "Runecloth"]
+# Enchanting materials, from disenchanting crafted gear of that rank: every piece gives Dust,
+# weapons also give an Essence and tools a Shard.
+ENCHANTING_MATS = {
+    "any": ["Strange Dust", "Soul Dust", "Vision Dust", "Dream Dust"],
+    "weapon": ["Lesser Magic Essence", "Lesser Mystic Essence", "Lesser Nether Essence", "Lesser Eternal Essence"],
+    "tool": ["Small Glimmering Shard", "Large Glowing Shard", "Large Radiant Shard", "Large Brilliant Shard"],
+}
 
 # Combat: 3 mobs + elite boss per zone, unlock order by real level. (npc id, display id)
 ZONES = [
@@ -166,17 +176,19 @@ RECIPES = {
         "stand_ins": {"Double-stitched Woolen Shoulders", "Azure Silk Hood", "Shadow Hood", "Cindercloth Cloak"},
     },
     "alchemy": {
-        "roles": ["Healing", "Combat elixir", "Gathering speed", "Crafting speed"],
+        # temporary buffs: gathering speed, damage, a chance of an extra craft, and a
+        # costly potion that clears trap effects
+        "roles": ["Gathering elixir", "Damage elixir", "Crafting elixir", "Cleansing potion"],
         "reagents": [["m1"], ["m1", "m2"], ["m2", "m3"], ["m3", "m4"]],
         "items": [
-            ["Minor Healing Potion", "Elixir of Lion's Strength", "Swiftness Potion", "Elixir of Wisdom"],
-            ["Healing Potion", "Elixir of Ogre's Strength", "Free Action Potion", "Elixir of Greater Intellect"],
-            ["Superior Healing Potion", "Elixir of Giants", "Elixir of Agility", "Mageblood Potion"],
-            ["Major Healing Potion", "Elixir of the Mongoose", "Living Action Potion", "Elixir of the Sages"],
+            ["Swiftness Potion", "Elixir of Lion's Strength", "Elixir of Wisdom", "Minor Magic Resistance Potion"],
+            ["Free Action Potion", "Elixir of Ogre's Strength", "Elixir of Greater Intellect", "Elixir of Poison Resistance"],
+            ["Elixir of Agility", "Elixir of Giants", "Mageblood Potion", "Restorative Potion"],
+            ["Living Action Potion", "Elixir of the Mongoose", "Elixir of the Sages", "Purification Potion"],
         ],
     },
     "cooking": {
-        "roles": ["Gathering XP food", "Combat food", "Crafting XP food", "Combat food"],
+        "roles": ["Gathering XP food", "Combat XP food", "Crafting XP food", "Feast"],
         "reagents": [["m1"], ["m2"], ["m3"], ["m4"]],
         "items": [
             ["Brilliant Smallfish", "Slitherskin Mackerel", "Longjaw Mud Snapper", "Loch Frenzy Delight"],
@@ -188,21 +200,54 @@ RECIPES = {
         # Sagefish and Albacore instead of a 4th fish.
         "overrides": {(1, 3): ["Raw Sagefish", "Raw Rainbow Fin Albacore"]},
     },
+    "first_aid": {
+        # bandages from cloth (Combat), healing potions from herbs (Herbalism)
+        "roles": ["Bandage", "Healing", "Heavy bandage", "Healing"],
+        "reagents": [["cloth"], ["herbalism:m1"], ["cloth"], ["herbalism:m2", "herbalism:m3"]],
+        "items": [
+            ["Linen Bandage", "Minor Healing Potion", "Heavy Linen Bandage", "Lesser Healing Potion"],
+            ["Silk Bandage", "Healing Potion", "Heavy Silk Bandage", "Greater Healing Potion"],
+            ["Mageweave Bandage", "Superior Healing Potion", "Heavy Mageweave Bandage", "Combat Healing Potion"],
+            ["Runecloth Bandage", "Major Healing Potion", "Heavy Runecloth Bandage", "Major Rejuvenation Potion"],
+        ],
+    },
+    "enchanting": {
+        # slot 0 disenchants spare gear of that rank (no fixed reagents); the enchants are spells
+        "roles": ["Disenchant", "Armor enchant", "Weapon enchant", "Tool enchant"],
+        "reagents": [[], ["dust"], ["dust", "weapon"], ["dust", "tool"]],
+        "items": [
+            ["Disenchant Apprentice Gear", "Enchant Chest - Minor Health", "Enchant Weapon - Minor Striking", "Enchant Tools - Minor Proficiency"],
+            ["Disenchant Journeyman Gear", "Enchant Chest - Health", "Enchant Weapon - Lesser Striking", "Enchant Tools - Lesser Proficiency"],
+            ["Disenchant Expert Gear", "Enchant Chest - Greater Health", "Enchant Weapon - Striking", "Enchant Tools - Proficiency"],
+            ["Disenchant Artisan Gear", "Enchant Chest - Major Health", "Enchant Weapon - Superior Striking", "Enchant Tools - Greater Proficiency"],
+        ],
+        "spells": True,
+        # Wowhead gives every enchant the same icon: one per kind reads better
+        "icons": {"Armor enchant": "spell_holy_greaterheal", "Weapon enchant": "spell_nature_strength",
+                  "Tool enchant": "spell_nature_swiftness"},
+    },
 }
+DISENCHANT_ICON = "inv_enchant_disenchant"
 
-# Fire Resistance set for Ragnaros: real Classic fire resistance gear. Not checks.
-# Unlocks with the Artisan rank's last tier (+55) of its profession.
+# Fire Resistance set for Ragnaros: real Classic fire resistance gear, worn only for that
+# fight (your Artisan armor still gives your health). At most two pieces per profession.
+# Not checks. Unlocks with the Artisan rank's last tier (+55) of its profession.
 FR_SET = [
-    ("leatherworking", "Head", "Molten Helm", ["Rugged Leather", "Black Dragonscale", "Star Ruby"]),
-    ("leatherworking", "Chest", "Volcanic Breastplate", ["Rugged Leather", "Black Dragonscale", "Star Ruby"]),
-    ("leatherworking", "Legs", "Volcanic Leggings", ["Rugged Leather", "Black Dragonscale", "Star Ruby"]),
-    ("leatherworking", "Feet", "Corehound Boots", ["Rugged Leather", "Devilsaur Leather", "Star Ruby"]),
-    ("tailoring", "Back", "Cloak of Fire", ["Runecloth", "Star Ruby"]),
+    ("engineering", "Head", "Fire Goggles", ["Thorium Ore", "Star Ruby"]),
     ("tailoring", "Shoulder", "Flarecore Mantle", ["Runecloth", "Star Ruby"]),
-    ("tailoring", "Hands", "Flarecore Gloves", ["Runecloth", "Star Ruby"]),
+    ("tailoring", "Back", "Cloak of Fire", ["Runecloth", "Star Ruby"]),
+    ("leatherworking", "Chest", "Volcanic Breastplate", ["Rugged Leather", "Black Dragonscale", "Star Ruby"]),
+    ("blacksmithing", "Hands", "Dark Iron Gauntlets", ["Thorium Ore", "Truesilver Ore", "Star Ruby"]),
+    ("blacksmithing", "Legs", "Dark Iron Leggings", ["Thorium Ore", "Truesilver Ore", "Star Ruby"]),
+    ("leatherworking", "Feet", "Corehound Boots", ["Rugged Leather", "Devilsaur Leather", "Star Ruby"]),
     ("alchemy", "Potion", "Greater Fire Protection Potion", ["Dreamfoil", "Firefin Snapper"]),
     ("cooking", "Food", "Dragonbreath Chili", ["Raw Glossy Mightfish", "Sungrass"]),
 ]
+
+# Fire Resistance per piece, set by hand (Classic values left Cloak of Fire at 6 and the set well over
+# what the fight needs): the 7 pieces plus the potion and food just reach the fight's fr_need, so every piece counts.
+FR_VALUE = {"Fire Goggles": 15, "Flarecore Mantle": 20, "Cloak of Fire": 14, "Volcanic Breastplate": 18,
+            "Dark Iron Gauntlets": 20, "Dark Iron Leggings": 22, "Corehound Boots": 18}
 
 UI_ICONS = {
     "slot_Head": "inventoryslot_head", "slot_Shoulder": "inventoryslot_shoulder",
@@ -248,6 +293,16 @@ def item(name: str) -> dict:
             "sell": copper, **({"fire_resistance": int(fr.group(1))} if fr else {})}
 
 
+def spell(name: str) -> dict:
+    """A profession spell (the enchants): name, ID and icon. Spells have no sell price."""
+    res = _get("https://www.wowhead.com/classic/search/suggestions-template?q=" + urllib.parse.quote(name))
+    exact = [r for r in res.get("results", []) if r.get("type") == 6 and r["name"].lower() == name.lower()]
+    if not exact:
+        raise SystemExit(f"Spell not found on Wowhead Classic: {name!r}")
+    r = min(exact, key=lambda r: r["id"])
+    return {"name": r["name"], "id": r["id"], "icon": r["icon"], "quality": 1, "sell": 0, "spell": True}
+
+
 # combat sounds a creature makes (attacks, aggro, getting hit), as paths under SOUND_URL
 SOUND_URL = "https://wow.zamimg.com/sound-ids/classic/enus/"
 _SOUND_RE = re.compile(r'sound-ids\\?/classic\\?/enus\\?/(\d+)\\?/(\d+)\\?/([A-Za-z0-9_]+\.(?:ogg|mp3))')
@@ -288,6 +343,16 @@ def build() -> dict:
         "ui_icons": UI_ICONS,
     }
 
+    def reagent(src, r, m):
+        """m1..m4 = the source's materials of this rank; "herbalism:m2" another profession's;
+        cloth = the zone's cloth; dust / weapon / tool = enchanting materials of this rank."""
+        if m == "cloth":
+            return CLOTH[r]
+        if m in ("dust", "weapon", "tool"):
+            return ENCHANTING_MATS["any" if m == "dust" else m][r]
+        prof, _, m = m.rpartition(":")
+        return mats_by_rank[prof or src][r][int(m[1]) - 1]
+
     def unlock(rank, slot):
         return RANK_START[rank] + UNLOCK_OFFSETS[slot] if slot else RANK_START[rank]
 
@@ -302,6 +367,10 @@ def build() -> dict:
     for r, c in enumerate(CLOTH):
         data["materials"].append({**item(c), "profession": "combat", "rank": r, "slot": None,
                                   "unlock": RANK_START[r], "note": "dropped by every creature"})
+    for kind, names in ENCHANTING_MATS.items():
+        for r, n in enumerate(names):
+            data["materials"].append({**item(n), "profession": "enchanting", "rank": r, "slot": None,
+                                      "unlock": RANK_START[r], "from": kind})
 
     for r, (zone, mobs) in enumerate(ZONES):
         for s, (name, npc, display, level, cls, trait) in enumerate(mobs):
@@ -319,19 +388,28 @@ def build() -> dict:
             for s, n in enumerate(names):
                 if (r, s) in spec.get("overrides", {}):
                     reagents = spec["overrides"][(r, s)]
-                elif spec["reagents"][s] == ["cloth"]:
-                    reagents = [CLOTH[r]]
                 else:
-                    reagents = [mats_by_rank[src][r][int(m[1]) - 1] for m in spec["reagents"][s]]
+                    reagents = [reagent(src, r, m) for m in spec["reagents"][s]]
+                if spec.get("spells"):
+                    role = spec["roles"][s]
+                    if role == "Disenchant":
+                        e = {"name": n, "id": None, "icon": DISENCHANT_ICON, "quality": 1, "sell": 0}
+                    elif role == "Tool enchant":   # ours: Classic has no enchant for every gathering skill
+                        e = {"name": n, "id": None, "icon": spec["icons"][role], "quality": 1, "sell": 0, "spell": True}
+                    else:
+                        e = {**spell(n), "icon": spec["icons"][role]}
+                else:
+                    e = item(n)
                 data["recipes"].append({
-                    **item(n), "profession": prof, "rank": r, "slot": s, "unlock": unlock(r, s),
+                    **e, "profession": prof, "rank": r, "slot": s, "unlock": unlock(r, s),
                     "role": spec["roles"][s], "reagents": reagents,
                     **({"stand_in": True} if n in spec.get("stand_ins", ()) else {}),
                 })
 
     for prof, slot, n, reagents in FR_SET:
         data["fire_resistance_set"].append({**item(n), "profession": prof, "slot": slot,
-                                            "unlock": unlock(3, 3), "reagents": reagents})
+                                            "unlock": unlock(3, 3), "reagents": reagents,
+                                            **({"fire_resistance": FR_VALUE[n]} if n in FR_VALUE else {})})
     return data
 
 
@@ -340,7 +418,10 @@ def icon(i: str, size: int = 18) -> str:
 
 
 def link(e: dict) -> str:
-    return f'{icon(e["icon"])} [{e["name"]}](https://www.wowhead.com/classic/item={e["id"]})'
+    if not e.get("id"):
+        return f'{icon(e["icon"])} {e["name"]}'
+    kind = "spell" if e.get("spell") else "item"
+    return f'{icon(e["icon"])} [{e["name"]}](https://www.wowhead.com/classic/{kind}={e["id"]})'
 
 
 def write_md(data: dict) -> str:
@@ -382,7 +463,7 @@ def write_md(data: dict) -> str:
             "crafted item of that cloth for that slot, so the closest real item is used.", ""]
     for key, spec in RECIPES.items():
         p = profs[key]
-        out += [f'### {icon(p["icon"])} {p["name"]} (from {profs[p["source"]]["name"]})', "",
+        out += [f'### {icon(p["icon"])} {p["name"]} (from {profs[p["source"]]["name"] if p["source"] else "disenchanted gear"})', "",
                 "| Role | " + " | ".join(RANKS) + " |", sep]
         for s, role in enumerate(spec["roles"]):
             cells = []
@@ -395,7 +476,7 @@ def write_md(data: dict) -> str:
 
     out += ["## Ragnaros: Fire Resistance set", "",
             "Real Classic fire resistance gear (FR from Wowhead). Unlocks at 280 in its profession.",
-            "Not checks. The weapon is your best Blacksmithing weapon.", "",
+            "Not checks. Worn only for that fight; your Artisan armor and weapon still count.", "",
             "| Slot | Item | From | Classic FR | Reagents |", "| --- | --- | --- | --- | --- |"]
     for f in data["fire_resistance_set"]:
         out.append(f'| {f["slot"]} | {link(f)} | {profs[f["profession"]]["name"]} | '
@@ -411,9 +492,9 @@ def world_data(d: dict) -> dict:
     return {
         "ranks": d["ranks"],
         "professions": keep(d["professions"], "key", "name", "kind", "title", "source"),
-        "materials": keep(d["materials"], "name", "profession", "rank", "slot"),
+        "materials": keep(d["materials"], "name", "profession", "rank", "slot", "from"),
         "mobs": keep(d["mobs"], "name", "rank", "slot", "boss"),
-        "recipes": keep(d["recipes"], "name", "profession", "rank", "slot", "reagents"),
+        "recipes": keep(d["recipes"], "name", "profession", "rank", "slot", "role", "reagents"),
         "fire_resistance_set": keep(d["fire_resistance_set"], "name", "profession", "reagents"),
     }
 
