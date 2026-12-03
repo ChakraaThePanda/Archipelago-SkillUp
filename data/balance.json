@@ -6,8 +6,8 @@
     "base": 12,
     "per_level": 25,
     "colors": {"orange": [15, 1.0], "yellow": [30, 0.75], "green": [45, 0.25], "grey": [9999, 0.0]},
-    "game_speed": {"Long": 0.42, "Normal": 1.0, "Sync": 6.5},
-    "_game_speed": "XP multiplier per speed (Normal = 1). Tuned for a realistic multiworld player (tools/simulate.py PLAYERS), not a perfect one: Long ~21-25 h, Normal ~11-13 h, Sync ~3.5-4.5 h (a bit over the 20/10/4 targets since Ragnaros needs full armor and healing; accepted). Solo with an attentive player is much faster (Sync ~1 h)."
+    "game_speed": {"Long": 0.92, "Normal": 2.5, "Sync": 15.0},
+    "_game_speed": "XP multiplier per speed. Tuned for a realistic multiworld player (tools/simulate.py PLAYERS), not a perfect one: Long ~29-31 h, Normal ~14-15 h, Sync ~4-4.5 h (crafting earns the same XP per second as gathering since craft_xp_mult went to 1, so these multipliers went up to keep the run about 2 h longer on Normal and 4 h on Long than before, and Sync the same). Solo with an attentive player is much faster (Sync ~1 h)."
   },
 
   "thunderfury": {
@@ -37,8 +37,8 @@
     "rank_growth": 1.7,
     "slot_growth": 0.15,
     "xp_per_second": 2.0,
-    "craft_xp_mult": 2.5,
-    "_craft_xp_mult": "crafting earns more XP per second: one Workshop slot levels 8 professions while the Field levels 5",
+    "craft_xp_mult": 1.0,
+    "_craft_xp_mult": "1 = crafting earns the same XP per second as gathering. Gathering professions finish well before crafting ones (the Field levels 5, the Workshop 8); that is accepted",
     "boss_time_mult": 2.5,
     "min_action_time": 0.5,
     "gather_yield": [1, 3],

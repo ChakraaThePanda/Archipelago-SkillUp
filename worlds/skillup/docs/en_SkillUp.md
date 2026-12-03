@@ -38,6 +38,6 @@ You gather (or fight) and craft at the same time. Each profession has 4 ranks: A
 
 ## Game speed
 
-Long (about 20 hours for Ragnaros), Normal (about 10) or Sync (about 4, for a sync game played
+Long (about 30 hours for Ragnaros), Normal (about 15) or Sync (about 4, for a sync game played
 in one sitting: watch it closely, and you start with more bag space). These assume you keep the
 page open and check on it every few minutes; leaving it alone longer makes a run slower.
