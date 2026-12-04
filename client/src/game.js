@@ -1961,7 +1961,7 @@ function showSolo(open) {
     $("solo").html = `<div class="glabel" style="padding:0">New Solo Game</div>
       <div class="fld"><label for="s-goal">Goal</label><select id="s-goal">${opt("ragnaros", "Defeat Ragnaros", 1)}${opt("master_professions", "Master Professions")}</select></div>
       <div class="fld" id="s-master-f" hidden><label for="s-master">Professions to Master</label><input id="s-master" type="number" min="1" max="${PROFS.length}" value="6"></div>
-      <div class="row2"><div class="fld"><label for="s-speed">Game Speed</label><select id="s-speed">${opt("long", "Long (~20 h)")}${opt("normal", "Normal (~10 h)", 1)}${opt("sync", "Sync (~4 h)")}</select></div>
+      <div class="row2"><div class="fld"><label for="s-speed">Game Speed</label><select id="s-speed">${opt("long", "Long (~22 h)")}${opt("normal", "Normal (~12 h)", 1)}${opt("sync", "Sync (~4 h)")}</select></div>
       <div class="fld"><label for="s-pair">Starting Pair</label><select id="s-pair">${opt("random", "Random", 1)}${Object.entries(PAIRS).map(([g, c]) => opt(g, `${P[g].name} + ${P[c].name}`)).join("")}</select></div></div>
       ${saved ? `<div class="warn">This replaces your solo game in this browser (${saved.solo.checked.length}/${Object.keys(saved.solo.placement).length} checks).</div>` : ""}
       <button type="button" class="wbtn" data-solo-start="1">${saved ? "Replace It and Start" : "Start"}</button>
