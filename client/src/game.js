@@ -79,7 +79,7 @@ let bagsOpen = false, bagTab = null;   // the Bags button opens your bags in the
 
 function newSave() {
   const per = v => Object.fromEntries(PROFS.map(p => [p.key, v]));
-  return { v: SAVE_VERSION, savedAt: Date.now(), clock: 0, level: per(1), xp: per(0), speedLv: per(0), xpLv: per(0),
+  return { v: SAVE_VERSION, savedAt: Date.now(), clock: 0, level: per(1), xp: per(0), xpBase: BAL.xp.base, speedLv: per(0), xpLv: per(0),
     gold: 0, stock: {}, bags: 0, crafted: [], firsts: [], weapons: {}, armor: {}, tools: {}, supplies: {}, buffs: {},
     debuffs: {}, rested: 0, field: null, fieldT: 0, work: null, workT: 0, applied: 0, bagBonus: 0, sellBonus: 0,
     clothAcc: 0, unsold: 0, corpseUntil: 0, ambush: 0, ambushing: null, ragnarosWon: false, ragReadyAt: 0, goalSent: false, deaths: 0, deathStreak: 0,
@@ -363,7 +363,7 @@ function finishWork(offline) {
   const extra = !r.legendary && r.role !== "Disenchant" && Math.random() < buffValue("Crafting elixir");
   if (extra) S.extraCrafts++;
   for (let i = 0; i < (extra ? 2 : 1); i++) {
-    if (!r.legendary) addXp(a.k, baseTime("craft_time", r.rank, r.slot) * BAL.actions.xp_per_second * BAL.actions.craft_xp_mult
+    if (!r.legendary) addXp(a.k, baseTime("craft_time", r.rank, r.slot) * BAL.actions.xp_per_second
       * (BAL.recipes.role_xp_mult[r.role] || 1) * a.color.mult, false);
     if (r.role === "Disenchant") disenchant(r.rank, deKindOf(r), offline); else keepOrSell(r, offline);
   }
@@ -832,6 +832,9 @@ function loadSave(remote) {
 function normalize(saved) { // fills in anything an older save doesn't have
   const s = Object.assign(newSave(), saved || {});
   for (const k of ["level", "xp", "speedLv", "xpLv"]) s[k] = { ...newSave()[k], ...s[k] };
+  const was = saved?.xpBase ?? 12;   // XP per skill point changed: keep each bar's progress, not its raw XP
+  if (was !== BAL.xp.base) for (const k in s.xp) s.xp[k] *= BAL.xp.base / was;
+  s.xpBase = BAL.xp.base;
   // kinds were renamed and reshuffled: each item goes back to its own kind; ones that no longer exist are sold
   const supplies = s.supplies; s.supplies = {};
   for (const [kind, list] of Object.entries(supplies)) for (const n of list) {
@@ -1174,7 +1177,7 @@ const xpBoost = (k, field) => BAL.actions.xp_per_second * (S.rested > 0 ? 2 : 1)
 function perHour(k, e, craft) { // time per attempt, color, and skill levels per hour
   const c = colorOf(S.level[k], e.unlock), base = baseTime(craft ? "craft_time" : "gather_time", e.rank, slotNum(e));
   let t = Math.max(base / speed(k), BAL.actions.min_action_time);
-  let xp = base * c.mult * (craft ? BAL.actions.craft_xp_mult * (BAL.recipes.role_xp_mult[e.role] || 1) : 1);
+  let xp = base * c.mult * (craft ? BAL.recipes.role_xp_mult[e.role] || 1 : 1);
   if (c.name === "red") { t *= c.slow; xp *= c.chance; }
   return { c, t, hr: S.level[k] >= cap(k) ? 0 : 3600 * xp * gameSpeed() * (1 + S.xpLv[k] * BAL.gold.xp_step) * xpBoost(k, !craft) / t / xpNeed(S.level[k]) };
 }
@@ -1804,7 +1807,8 @@ function renderPane() {
       const cost = shopCost(lv), can = cost <= S.gold, max = lv >= BAL.gold.steps, locked = !max && lv >= shopMax(k);
       const next = RANKS[BAL.gold.steps_by_rank.findIndex(n => n > lv)]?.name;
       return `<div class="trk"><span class="tl">${label}</span>${pips(lv, shopMax(k))}<span class="bonus">+${Math.round(lv * step * 100)}%</span>
-        ${max ? `<span class="maxed">Max</span>` : locked ? `<span class="maxed" title="More levels open when ${P[k].name} reaches ${next}">${next}</span>` : `<button class="wbtn ${can ? "" : "dim"}" data-buy="${k}:${kind}" title="${can ? "Buy level " + (lv + 1) : "Not enough gold"}"><span class="coins">${coins(cost, true)}</span></button>`}</div>`;
+        ${max ? `<span class="maxed">Max</span>` : locked ? `<button class="wbtn dim" aria-disabled="true" aria-label="Locked" title="Locked: ${ranks[k] ? `more levels open with the ${next} rank` : `${P[k].name} isn't learned yet`}."><span class="lockic" aria-hidden="true">🔒</span></button>`
+          : `<button class="wbtn ${can ? "" : "dim"}" data-buy="${k}:${kind}" title="${label} level ${lv + 1}: +${Math.round((lv + 1) * step * 100)}% ${label === "XP" ? "skill gain" : "speed"}.${can ? "" : " Not enough gold."}"><span class="coins">${coins(cost, true)}</span></button>`}</div>`;
     };
     el.html = `<div class="shophead"><span>Permanent upgrades. Each level costs double the last; more open with each rank.</span><span class="coins">${coins(S.gold)}</span></div>` +
       GROUPS.map(([label, kind]) => `<div class="glabel" style="padding:12px 0 2px">${label}</div>` + byKind(kind).map(p =>

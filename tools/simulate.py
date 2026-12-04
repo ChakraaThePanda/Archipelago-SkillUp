@@ -621,7 +621,7 @@ class Sim:
         prof = r["profession"]
         col = self.color_mult(prof, r["unlock"]) * self.rec["role_xp_mult"].get(r["role"], 1)
         t = max(self.base_time("craft_time", r["rank"], r["slot"]) / self.speed(prof), self.act["min_action_time"])
-        return self.base_time("craft_time", r["rank"], r["slot"]) * self.act["xp_per_second"] * self.act["craft_xp_mult"] * col, t
+        return self.base_time("craft_time", r["rank"], r["slot"]) * self.act["xp_per_second"] * col, t
 
     def do_workshop(self):
         if self.on_autopilot("work"):

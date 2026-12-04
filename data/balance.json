@@ -3,11 +3,11 @@
 
   "xp": {
     "_about": "Skill point L -> L+1 costs base * (1 + L / per_level) XP. Colors multiply XP per action.",
-    "base": 12,
+    "base": 5,
     "per_level": 25,
     "colors": {"orange": [15, 1.0], "yellow": [30, 0.75], "green": [45, 0.25], "grey": [9999, 0.0]},
-    "game_speed": {"Long": 0.42, "Normal": 1.0, "Sync": 6.5},
-    "_game_speed": "XP multiplier per speed (Normal = 1). Tuned for a realistic multiworld player (tools/simulate.py PLAYERS), not a perfect one: Long ~21-25 h, Normal ~11-13 h, Sync ~3.5-4.5 h (a bit over the 20/10/4 targets since Ragnaros needs full armor and healing; accepted). Solo with an attentive player is much faster (Sync ~1 h)."
+    "game_speed": {"Long": 0.55, "Normal": 1.0, "Sync": 6.5},
+    "_game_speed": "XP multiplier per speed; Normal is always 1 (tune xp.base, not Normal). Tuned for a realistic multiworld player (tools/simulate.py PLAYERS), not a perfect one: Long ~22-23 h, Normal ~12-13 h, Sync ~3.5-4 h. Solo with an attentive player is faster."
   },
 
   "thunderfury": {
@@ -30,15 +30,14 @@
   },
 
   "actions": {
-    "_about": "Base time (s) and XP of the k-th thing (slot 0-3) of rank r: time * rank_growth^r * (1 + slot_growth * k). XP per action = time * xp_per_second, so every action pays the same XP per second before upgrades; upgrades make it faster.",
-    "gather_time": 2.0,
+    "_about": "Base time (s) and XP of the k-th thing (slot 0-3) of rank r: time * rank_growth^r * (1 + slot_growth * k). XP per action = time * xp_per_second, so every action, gathering or crafting, pays the same XP per second before upgrades (the Field finishes first; that is accepted); upgrades make it faster.",
+    "gather_time": 1.6,
+    "_gather_time": "shorter than craft_time so the Field keeps the Workshop supplied; XP per second is the same either way",
     "craft_time": 3.0,
     "combat_time": 3.0,
     "rank_growth": 1.7,
     "slot_growth": 0.15,
     "xp_per_second": 2.0,
-    "craft_xp_mult": 2.5,
-    "_craft_xp_mult": "crafting earns more XP per second: one Workshop slot levels 8 professions while the Field levels 5",
     "boss_time_mult": 2.5,
     "min_action_time": 0.5,
     "gather_yield": [1, 3],
