@@ -3,11 +3,11 @@
 
   "xp": {
     "_about": "Skill point L -> L+1 costs base * (1 + L / per_level) XP. Colors multiply XP per action.",
-    "base": 5,
+    "base": 9,
     "per_level": 25,
     "colors": {"orange": [15, 1.0], "yellow": [30, 0.75], "green": [45, 0.25], "grey": [9999, 0.0]},
-    "game_speed": {"Long": 0.55, "Normal": 1.0, "Sync": 6.5},
-    "_game_speed": "XP multiplier per speed; Normal is always 1 (tune xp.base, not Normal). Tuned for a realistic multiworld player (tools/simulate.py PLAYERS), not a perfect one: Long ~22-23 h, Normal ~12-13 h, Sync ~3.5-4 h. Solo with an attentive player is faster."
+    "game_speed": {"Long": 0.55, "Normal": 1.0, "Sync": 5.0},
+    "_game_speed": "XP multiplier per speed; Normal is always 1 (tune xp.base, not Normal). Tuned for an engaged solo player (tools/simulate.py PLAYERS: checks in every 1-2 min and keeps food, potions and Shop upgrades going): Long ~22 h, Normal ~12 h, Sync ~4 h. A casual player (CASUAL) takes longer."
   },
 
   "thunderfury": {

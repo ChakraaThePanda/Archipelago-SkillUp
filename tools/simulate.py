@@ -78,9 +78,12 @@ ENCHANT_MAT = {(m["from"], m["rank"]): m["name"] for m in DATA["materials"] if m
 BANDAGE_RECIPES = [r for r in DATA["recipes"] if r["role"] in BANDAGES]
 BANDAGE_NAMES = {r["name"] for r in BANDAGE_RECIPES}
 H = 3600.0
-# The realistic player per game speed: minutes between check-ins at the start of a run and near
-# the end (busy early while bags are small, calmer later). Sync players watch closely.
-PLAYERS = {"Long": (2, 5), "Normal": (2, 5), "Sync": (1, 3)}
+# Minutes between check-ins per game speed, early in a run -> near the end. The play-time targets are
+# for the engaged player (PLAYERS), who also keeps food, potions and Shop upgrades going; CASUAL looks
+# away longer and should take longer.
+PLAYERS = {"Long": (1, 2), "Normal": (1, 2), "Sync": (1, 2)}
+CASUAL = {"Long": (2, 5), "Normal": (2, 5), "Sync": (1, 3)}
+RAMPS = {"ramp": PLAYERS, "casual": CASUAL}
 # A player takes on Ragnaros once their gear gives at least this win chance (the game's own formula).
 RAG_FIGHT_AT = 0.5
 PAIRS = {"mining": "blacksmithing", "herbalism": "alchemy", "skinning": "leatherworking", "fishing": "cooking"}
@@ -105,8 +108,9 @@ class Sim:
         trinket_at: the skill point (counting every profession) on which the Darkmoon Card is found,
         or None for never. Its extra points are given on average (bonus_chance per point).
         attention: minutes between the player's check-ins (None = a perfect player who reacts
-        instantly), or "ramp" for the realistic player of this speed (see PLAYERS): checking in
-        often at the start of a run, less often as skills near 300. Between check-ins both slots keep repeating what they were doing (selling
+        instantly), "ramp" for the engaged player of this speed (see PLAYERS) or "casual" (CASUAL):
+        checking in often at the start of a run, less often as skills near 300. Between check-ins
+        both slots keep repeating what they were doing (selling
         overflow as usual); at a check-in the player picks the best thing for each slot and
         spends gold in the Shop.
         solo: a random seed number for a solo game. Items are placed like the game does it (every rank
@@ -131,7 +135,7 @@ class Sim:
         self.use_buffs = buffs
         self.offline_cap = (BAL["offline"]["cap_hours"] if offline_cap_h is None else offline_cap_h) * H
         self.t = 0.0
-        self.attention = attention if attention == "ramp" else attention * 60 if attention else None
+        self.attention = attention if attention in RAMPS else attention * 60 if attention else None
         self.next_check = 0.0
         self.decide = {"field": True, "work": True}
         self.points = 0                     # skill points gained so far, every profession
@@ -179,6 +183,8 @@ class Sim:
         self.ragnaros_ready = self.fr_finished = None
         self.last_field = self.last_recipe = None
         self.offline = False
+        self.was_idle = False
+        self.idle_spans = {"field": [], "work": []}   # [start, end] of each stretch a slot sat idle
         self.offline_mode = offline_mode or BAL["offline"]["mode"]
         self.unsold_crafts = 0.0
         self.sell_value = {e["name"]: max(self.gold_cfg["min_sell"], e["sell"] * self.gold_cfg["sell_mult"])
@@ -480,11 +486,30 @@ class Sim:
 
     def check_interval(self):
         """Seconds until the player looks at the game again."""
-        if self.attention != "ramp":
+        if self.attention not in RAMPS:
             return self.attention
-        start, end = PLAYERS[self.speed_name]
+        start, end = RAMPS[self.attention][self.speed_name]
         progress = sum(self.level.values()) / (300 * len(PROFS))
         return (start + (end - start) * progress) * 60
+
+    def idle(self):
+        """A slot with nothing to do waits 5 s (counted for active_time)."""
+        self.was_idle = True
+        return 5.0
+
+    def active_time(self, until=None):
+        """Seconds up to `until` (default: the goal) with at least one slot doing something: time
+        with both slots idle (waiting for rank items, say) doesn't count."""
+        until = self.goal_time or self.end if until is None else until
+        a, b, i, j, both = self.idle_spans["field"], self.idle_spans["work"], 0, 0, 0.0
+        while i < len(a) and j < len(b):
+            lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1], until)
+            both += max(0.0, hi - lo)
+            if a[i][1] < b[j][1]:
+                i += 1
+            else:
+                j += 1
+        return until - both
 
     def on_autopilot(self, slot):
         """True when this slot just repeats its last action: the page is closed (repeat mode),
@@ -501,7 +526,7 @@ class Sim:
     def do_field(self):
         if self.on_autopilot("field"):
             if not self.last_field:
-                return 5.0
+                return self.idle()
             return self.run_field(self.last_field)   # storage full: still gains skill, extras are lost
         # A player who isn't watching every second gathers what levels their skills while crafting
         # still has materials in the bags, and stocks up for crafting once the bags run dry.
@@ -525,7 +550,7 @@ class Sim:
                 if dt:
                     return dt
             self.waiting_ranks += 5
-            return 5.0
+            return self.idle()
         prof = min(todo, key=lambda p: self.level[p])
         if self.solo and len(todo) > 1:
             # solo: ranks only come from checks, so don't grind a profession that has stalled
@@ -632,7 +657,7 @@ class Sim:
                 self.add_xp(r["profession"], xp, False)
                 return t
             self.idle_workshop += 5
-            return 5.0
+            return self.idle()
         # each Fire Resistance piece is crafted (and worn) as soon as it unlocks, if the goal needs Ragnaros
         if self.goal != "master":
             dt = self.fr_step()
@@ -701,7 +726,7 @@ class Sim:
         elif self.solo:         # nothing left worth crafting: the player stops the slot instead of
             self.last_recipe = None   # letting it eat materials the Fire Resistance set still needs
         self.idle_workshop += 5
-        return 5.0
+        return self.idle()
 
     def restock(self):
         """Potions and food running low: craft the best one of that kind you know, skill or not."""
@@ -1050,12 +1075,21 @@ class Sim:
                     continue
             self.refresh_buffs()
             prev = self.t
+            self.was_idle = False
             if nf <= nw:
-                self.t = nf
+                self.t, slot = nf, "field"
                 nf += self.do_field()
+                end = nf
             else:
-                self.t = nw
+                self.t, slot = nw, "work"
                 nw += self.do_workshop()
+                end = nw
+            if self.was_idle:
+                spans = self.idle_spans[slot]
+                if spans and spans[-1][1] >= self.t - 1e-9:
+                    spans[-1][1] = end
+                else:
+                    spans.append([self.t, end])
             self.rested = max(0.0, self.rested - (self.t - prev))   # used up while anything is running
             if self.attention and self.t >= self.next_check:      # the player looks at the game
                 while self.next_check <= self.t:
@@ -1209,7 +1243,8 @@ def main_report(sim, speed, perfect=None):
     if perfect:
         start, end = PLAYERS[speed]
         out.append(f"- **Goal done: {fmt_t(sim.goal_time)}** for a player checking in every {start} min early, every "
-                   f"{end} min late; a perfect player (reacts instantly) {fmt_t(perfect.goal_time)}")
+                   f"{end} min late ({fmt_t(sim.active_time())} with at least one slot busy); a perfect player (reacts "
+                   f"instantly) {fmt_t(perfect.goal_time)}")
     out.append(f"- **Ragnaros beaten {fmt_t(sim.rag_won_at)}**: gear gives a {sim.rag_win or 0:.0%} win chance at "
                f"{fmt_t(sim.ragnaros_ready)} (fights once it's {RAG_FIGHT_AT:.0%}+), with {sim.at_300_on_kill} of "
                f"{len(PROFS)} professions at 300; full Fire Resistance set {fmt_t(sim.fr_finished)}")
@@ -1232,7 +1267,7 @@ def solo_report(speed, seeds=8):
     """Solo games: the game places its own items and each check hands one out (ranks included)."""
     import statistics
     out = [f"### {speed} speed, solo ({seeds} random seeds)", ""]
-    for label, att in (("Checking in (see PLAYERS)", "ramp"), ("Perfect player (reacts instantly)", None)):
+    for label, att in (("Engaged (see PLAYERS)", "ramp"), ("Casual (see CASUAL)", "casual"), ("Perfect player (reacts instantly)", None)):
         runs = [Sim(speed, solo=i, delay=0, attention=att).run() for i in range(seeds)]
         won = sorted(r.rag_won_at for r in runs if r.rag_won_at is not None)
         stuck = seeds - len(won)
@@ -1409,8 +1444,7 @@ def red_report():
 
 
 def ragnaros_report():
-    r, c = BAL["ragnaros"], BAL["combat"]
-    rag = {"trait": "Tough"}
+    r = BAL["ragnaros"]
 
     def win(gear, extras, fr_pieces, consumables, tf=False):
         sim = Sim("Normal")
@@ -1465,7 +1499,7 @@ if __name__ == "__main__":
                  "Generated by `tools/simulate.py` from `data/balance.json` and `data/game_data.json`.",
                  "Ragnaros counts as beaten once the gear gives a 50%+ win chance (the game's own formula), plus the expected fights.",
                  "Unless a section says otherwise: page always open, each rank item arrives 30 min after it's needed, full item pool,",
-                 "potions and food used automatically, no traps, no red gambles, and a realistic player: between check-ins both",
+                 "potions and food used automatically, no traps, no red gambles, and an engaged player: between check-ins both",
                  "slots keep repeating what they were doing (see PLAYERS in the script for how often each speed's player looks).",
                  "Sections built on `Sim(...)` directly (item pool, traps, offline schedules) use the perfect player to compare options.", "",
                  "## Game speeds", ""]
