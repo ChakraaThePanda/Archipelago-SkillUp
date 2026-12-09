@@ -522,7 +522,7 @@ function advance(dt, offline) {
     S.clock += step; dt -= step;
     if (fa) S.fieldT += step;
     if (wa && !workStuck) S.workT += step;
-    if (fa || (wa && !workStuck)) S.rested = Math.max(0, S.rested - step);   // used up while anything is running
+    S.rested = Math.max(0, S.rested - step);   // a timer: runs out whether or not anything is running
     if (fa && S.fieldT >= fa.time - 1e-9) {
       S.fieldT = 0;
       if (fa.ambush) {
@@ -543,20 +543,26 @@ function startAmbush(offline) {
   fateFor(MOB[S.ambushing]);   // decided up front, so the fight on screen shows what really happens
   if (!offline) { ambushView = { name: S.ambushing, result: null, hidden: false }; renderAmbush(); }
 }
+// Returns what the Welcome Back card needs, or null when the page wasn't closed long enough for one
 function catchUpOffline() {
   const away = Math.max(0, (Date.now() - S.savedAt) / 1000);
   const before = { level: { ...S.level }, gold: S.gold + S.unsold, deaths: S.deaths, firsts: S.firsts.length };
-  const rested = catchUp(away);
-  if (away >= 300) showAway(away, before, rested);
+  catchUp(away);
+  return away >= 300 ? { away, before, rested: S.rested } : null;
 }
 function catchUp(away) { // offline rules: page closed, or the tab slept for a long time
-  if (away < 5) return 0;
+  if (away < 5) return;
   const cap = BAL.offline.cap_hours * 3600;
   advance(Math.min(away, cap), true);
-  const rested = S.rested;
-  if (away > cap) S.rested = Math.min(S.rested + (away - cap) / 3600 * BAL.offline.rested_per_hour * 60, BAL.offline.rested_cap * 60);
+  S.rested = Math.max(0, S.rested - Math.max(0, away - cap));   // Rested keeps running out past the cap
   S.gold += S.unsold; S.unsold = 0;
-  return S.rested - rested;
+}
+// Rested XP found while away waits here and starts when you come back
+let restedHeld = 0;
+function addRested(sec) {
+  const before = S.rested;
+  S.rested = Math.min(S.rested + sec, BAL.pool.filler["Rested XP"].cap_min * 60);
+  return S.rested - before;
 }
 
 // ---- checks and goal ------------------------------------------------------------------------
@@ -647,9 +653,9 @@ function oneShot(name) {
       return `+<span class="coins">${coins(amount, true)}</span>`;
     }
     case "Rested XP": {
-      const before = S.rested;
-      S.rested = Math.min(S.rested + BAL.pool.filler["Rested XP"].rested_min * 60, BAL.offline.rested_cap * 60);
-      const added = Math.round((S.rested - before) / 60);
+      const sec = BAL.pool.filler["Rested XP"].rested_min * 60;
+      if (!started) { restedHeld += sec; return ""; }   // found while away: starts when you come back
+      const added = Math.round(addRested(sec) / 60);
       return added ? `+${added} min of double XP (now ${Math.round(S.rested / 60)} min)` : "Rested is already full";
     }
     case "Tome of Experience": {
@@ -1590,18 +1596,18 @@ function renderLegend() {
 }
 // ---- coming back: a card with what happened while the page was closed ----------------------------
 function showAway(away, b, restedGain) {
-  const h = Math.floor(away / 3600), m = Math.round(away % 3600 / 60), rested = Math.round(restedGain / 60), o = BAL.offline;
+  const h = Math.floor(away / 3600), m = Math.round(away % 3600 / 60), rested = Math.round(restedGain / 60), capH = BAL.offline.cap_hours;
   const ups = PROFS.filter(p => S.level[p.key] > b.level[p.key])
     .map(p => `<div class="tt-row"><span>${p.name}</span><span>${b.level[p.key]} → <b>${S.level[p.key]}</b></span></div>`);
   const gold = S.gold - b.gold, firsts = S.firsts.length - b.firsts, deaths = S.deaths - b.deaths;
   const ov = document.createElement("div"); ov.className = "legend-ov back-ov";
   ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "While you were away");
   ov.innerHTML = `<div class="back-card frame"><div class="lk">Welcome Back</div>
-    <div class="sub">Away ${h ? `${h}h ` : ""}${m}m</div>
+    <div class="sub">Away ${h ? `${h}h ` : ""}${m}m${away > capH * 3600 ? ` <span class="nowrap">(progress counts up to ${capH}h)</span>` : ""}</div>
     <div class="back-list">${ups.join("") || `<div class="sub">No skill gained while you were away.</div>`}
       ${firsts > 0 ? `<div class="tt-row"><span>New Checks</span><span>${firsts}</span></div>` : ""}
       ${gold >= 1 ? `<div class="tt-row"><span>Gold</span><span class="coins">${coins(gold, true)}</span></div>` : ""}
-      ${rested > 0 ? `<div class="tt-row rested" data-tip="Rested XP: Double XP while it lasts (${Math.round(S.rested / 60)} min now). Progress counts for up to ${o.cap_hours}h away; each hour past that gives ${o.rested_per_hour} min, up to ${o.rested_cap} min."><span><img class="icon" src="${ic("spell_nature_sleep")}" alt="">Rested XP</span><span>+${rested} min</span></div>` : ""}
+      ${rested > 0 ? `<div class="tt-row rested" data-tip="Rested XP: Double XP for ${Math.round(S.rested / 60)} min. Items found while away wait for you and start when you come back."><span><img class="icon" src="${ic("spell_nature_sleep")}" alt="">Rested XP</span><span>+${rested} min</span></div>` : ""}
       ${deaths > 0 ? `<div class="tt-row tt-red"><span>Deaths</span><span>${deaths}</span></div>` : ""}</div>
     <button class="wbtn">Continue</button></div>`;
   ov.addEventListener("click", ev => { if (ev.target === ov || ev.target.closest("button")) ov.remove(); });
@@ -2009,8 +2015,10 @@ function startGame() {
   renderAudio(); playMusic(); setupAwake();
   if (!learned(selected)) selected = PROFS.find(p => learned(p.key))?.key || "combat";
   tab = rankTabFor(selected);
-  catchUpOffline();
-  resendAllChecks(); flushChecks(); checkGoal(true);
+  const back = catchUpOffline();
+  addRested(restedHeld); restedHeld = 0;
+  resendAllChecks(); flushChecks(); checkGoal(true);   // solo: checks done while away hand out their items now
+  if (back) showAway(back.away, back.before, S.rested - back.rested);
   save();
   render();
   lastTick = performance.now();

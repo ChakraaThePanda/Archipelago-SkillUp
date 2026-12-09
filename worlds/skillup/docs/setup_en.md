@@ -34,4 +34,5 @@ last one to save overwrites the other.
 
 For up to 8 hours, each slot keeps repeating what it was doing. Nothing is sold while the page
 is closed: once a material's storage is full, extra materials are lost (you still gain skill).
-Time away beyond 8 hours turns into Rested XP. Before leaving, "Sell all" a material to make room.
+Rested XP found while away waits for you and starts when you come back. Before leaving, "Sell all"
+a material to make room.

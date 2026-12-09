@@ -23,7 +23,8 @@ How the simulated player plays (Field and Workshop run at the same time):
 - Solo (solo=<seed>): the game places its own items like the real solo mode does, each check
   hands out the item placed there, and the player picks up open checks as they go.
 - Offline (when a play schedule is given): while the page is closed, both slots keep
-  repeating what they were doing, up to the offline cap; time past the cap becomes Rested XP.
+  repeating what they were doing, up to the offline cap; time past the cap is lost. Rested XP
+  found while the page is closed waits and starts when the player comes back.
 - Ragnaros: each Fire Resistance piece, the potion and the chili are crafted as soon as they
   unlock (280), and the best Axe as Blacksmithing allows (Ragnaros is Tough). The player fights
   once the game's own win chance reaches RAG_FIGHT_AT; the expected tries and deaths are added.
@@ -160,7 +161,7 @@ class Sim:
         self.hourly = []
         self.pool = sorted(pool or [], key=lambda e: e[0])
         self.traps = sorted(traps or [], key=lambda e: e[0])
-        self.storage_bonus = self.sell_bonus = self.rested = 0.0
+        self.storage_bonus = self.sell_bonus = self.rested = self.rested_held = 0.0
         self.crafted = set()
         self.bags = 0
         self.tools, self.weapons, self.armor = {}, {}, {}
@@ -956,7 +957,10 @@ class Sim:
         if "gold" in spec:
             self.earn(spec["gold"] * self.cmb["rank_growth"] ** top_rank, "coin pouches")
         if "rested_min" in spec:
-            self.rested = min(self.rested + spec["rested_min"] * 60, BAL["offline"]["rested_cap"] * 60)
+            if self.offline:        # found while away: starts when the player comes back
+                self.rested_held += spec["rested_min"] * 60
+            else:
+                self.rested = min(self.rested + spec["rested_min"] * 60, spec["cap_min"] * 60)
         if "levels" in spec:
             self.add_xp(target, spec["levels"] * self.xp_needed(self.level[target]) / self.game_speed, True)
 
@@ -1031,6 +1035,14 @@ class Sim:
         master = sum(self.level[p] >= 300 for p in PROFS) >= self.master_n
         return {"ragnaros": ragnaros, "master": master}[self.goal]
 
+    def come_back(self):
+        """The player opens the page again: crafts made while away sell, and Rested found while away starts."""
+        if self.unsold_crafts:
+            self.earn(self.unsold_crafts * (1 + self.sell_bonus), "selling crafts")
+            self.unsold_crafts = 0.0
+        cap = BAL["pool"]["filler"]["Rested XP"]["cap_min"] * 60
+        self.rested, self.rested_held = min(self.rested + self.rested_held, cap), 0.0
+
     def run(self, limit_h=24 * 30):
         nf = nw = 0.0
         while self.t < limit_h * H:
@@ -1062,16 +1074,13 @@ class Sim:
                 self.offline = self.t >= closed_at
                 if self.offline and not was_offline:
                     self.set_up_for_offline()
-                if was_offline and not self.offline and self.unsold_crafts:
-                    self.earn(self.unsold_crafts * (1 + self.sell_bonus), "selling crafts")
-                    self.unsold_crafts = 0.0
-                if self.offline and self.t >= closed_at + self.offline_cap:
-                    past_cap = day + 86400 - (closed_at + self.offline_cap)
-                    if past_cap > 0:
-                        gain = past_cap / H * BAL["offline"]["rested_per_hour"] * 60
-                        self.rested = min(self.rested + gain, BAL["offline"]["rested_cap"] * 60)
+                if was_offline and not self.offline:
+                    self.come_back()
+                if self.offline and self.t >= closed_at + self.offline_cap:   # nothing more until the next session
+                    self.rested = max(0.0, self.rested - (day + 86400 - self.t))   # the Rested timer runs on
                     nf = nw = self.t = day + 86400
                     self.offline = False
+                    self.come_back()
                     continue
             self.refresh_buffs()
             prev = self.t
@@ -1090,7 +1099,7 @@ class Sim:
                     spans[-1][1] = end
                 else:
                     spans.append([self.t, end])
-            self.rested = max(0.0, self.rested - (self.t - prev))   # used up while anything is running
+            self.rested = max(0.0, self.rested - (self.t - prev))   # a timer: runs out as time passes
             if self.attention and self.t >= self.next_check:      # the player looks at the game
                 while self.next_check <= self.t:
                     self.next_check += self.check_interval()
@@ -1357,12 +1366,12 @@ def schedule_report():
         out.append(sum(sim.level.values()))
         return out + [len(PROFS) * 300] * (3 - len(out))
 
-    rows = [("No offline progress (Rested XP only)", "repeat", 0), ("Repeat last action, 8 h cap (chosen)", "repeat", 8),
+    rows = [("No offline progress", "repeat", 0), ("Repeat last action, 8 h cap (chosen)", "repeat", 8),
             ("Smart (keeps choosing), 8 h cap (rejected: too strong)", "auto", 8)]
     out = ["## Offline time and play schedules", "",
            f"Total skill levels (all {len(PROFS)} professions, {len(PROFS) * 300} = everything maxed) at the end of each day's play "
            "session, for someone who opens the page this many hours a day. Before closing, the player sets "
-           "both slots on something worth repeating. Time past the offline cap becomes Rested XP.", "",
+           "both slots on something worth repeating. Time past the offline cap is lost.", "",
            "| Open per day | While closed | Day 1 | Day 2 | Day 3 |", "| --- | --- | --- | --- | --- |"]
     for a in (1, 2, 4):
         for label, mode, cap in rows:

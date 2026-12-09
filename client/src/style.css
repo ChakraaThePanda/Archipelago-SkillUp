@@ -587,4 +587,5 @@ body { display: flex; flex-direction: column; }
 .back-list .rested { cursor: help; }
 .back-list .rested > span:first-child { display: flex; align-items: center; gap: 6px; }
 .back-list .rested img { width: 18px; height: 18px; }
+.back-card .nowrap { white-space: nowrap; }
 .goal img.master { width: 56px; height: 56px; margin: 7px; border-radius: 6px; filter: none; box-shadow: 0 0 0 1px #000, 0 0 14px rgba(255, 209, 0, .45); }

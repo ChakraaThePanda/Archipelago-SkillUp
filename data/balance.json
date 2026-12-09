@@ -121,7 +121,7 @@
     },
     "filler": {
       "Coin pouch": {"count": 60, "gold": 5000, "_": "copper, times combat rank_growth^(highest rank)"},
-      "Rested XP": {"count": 25, "rested_min": 1, "_": "minutes of double XP"},
+      "Rested XP": {"count": 25, "rested_min": 1, "cap_min": 120, "_": "minutes of double XP; the timer runs from when you have it (copies found while away start when you come back), pool capped at cap_min"},
       "Tome of experience": {"count": 35, "levels": 1, "_": "skill points' worth of XP to one profession"}
     },
     "trap_percent": 2
@@ -184,10 +184,8 @@
   },
 
   "offline": {
-    "_about": "Progress keeps going while the page is closed, up to cap_hours. Each hour past the cap gives rested_per_hour minutes of Rested XP, pool capped at rested_cap minutes.",
+    "_about": "Progress keeps going while the page is closed, up to cap_hours. Time away past that is lost.",
     "cap_hours": 8,
-    "rested_per_hour": 10,
-    "rested_cap": 120,
     "mode": "repeat",
     "_mode": "repeat = while closed, each slot only repeats what it was doing (chosen: keeps offline weaker than playing). auto = it keeps choosing the next material and recipe (tested, too strong)",
     "_sells": "nothing sells while the page is closed: once a material's storage is full, gathering still gives skill but extras are lost, so bags cap offline gold"
