@@ -1393,15 +1393,18 @@ const SFX = { levelup: SND + "249/569593/LevelUp.ogg", quest: SND + "143/567439/
 const FACTIONS = {
   alliance: { name: "Alliance",
     death: "164/542372/HumanMaleMainDeathA.ogg", victory: "78/569678/PVPVictoryAlliance.ogg",
-    music: [   // Elwynn Forest and the night elf forests
+    music: [   // Elwynn Forest, the night elf forests and Stormwind
       "244/53492/DayForest01.mp3", "245/53493/DayForest02.mp3", "246/53494/DayForest03.mp3",
-      "205/53453/EnchantedForest01.mp3", "206/53454/EnchantedForest02.mp3", "207/53455/EnchantedForest03.mp3"] },
+      "205/53453/EnchantedForest01.mp3", "206/53454/EnchantedForest02.mp3",
+      "208/53456/EnchantedForest04.mp3", "209/53457/EnchantedForest05.mp3",
+      "213/53205/Stormwind04-Zone.mp3", "216/53208/Stormwind07-Zone.mp3"] },
   horde: { name: "Horde",
     death: "50/541234/OrcMaleDeath.ogg", victory: "160/568480/PVPVictoryHorde.ogg",
-    music: [   // Mulgore, the Barrens and the tauren towns
+    music: [   // Mulgore, the Barrens, the tauren towns, Orgrimmar and the Horde inns
       "176/53680/DayPlains01.mp3", "177/53681/DayPlains02.mp3",
       "51/53299/DayBarrenDry01.mp3", "52/53300/DayBarrenDry02.mp3", "53/53301/DayBarrenDry03.mp3",
-      "223/53215/ThunderBluff_Walking_03.mp3"] },
+      "222/53214/ThunderBluff_Walking_02.mp3", "223/53215/ThunderBluff_Walking_03.mp3",
+      "205/53197/Orgrimmar01-Moment.mp3", "241/53745/TavernHorde02.mp3"] },
 };
 let faction = lsGet("skillup:faction") === "horde" ? "horde" : "alliance", MUSIC;
 function applyFaction() {
