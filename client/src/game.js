@@ -40,6 +40,7 @@ const gearKind = role => WEAPONS.includes(role) ? "weapon" : TOOL_FOR[role] ? "t
 const GEAR_KINDS = { armor: "Armor", weapon: "Weapons", tool: "Tools" };
 const ENCHANTS = ["Weapon enchant", "Armor enchant", "Tool enchant"];   // fighting first, then gathering, like the potions
 const BANDAGES = ["Bandage", "Heavy bandage"];
+const POTION_ICON = GD.recipes.find(r => r.role === "Healing").icon;   // the Safe-with-supplies marker
 const ENCHANT_MAT = Object.fromEntries(GD.materials.filter(m => m.profession === "enchanting").map(m => [`${m.from}:${m.rank}`, m.name]));
 const BUFF_ROLES = Object.keys(BAL.buffs.effects);
 // one elixir and one food run at a time; shown fighting first, then gathering, then crafting
@@ -1308,7 +1309,8 @@ function showTip(el, x, y, above = false) {
     tipFor?.classList.remove("hot");
     tipFor = el; el.classList.add("hot");
     tt.innerHTML = el.dataset.item ? itemTip(el.dataset.item, el.dataset.note) : textTip(el.dataset.tip || "")
-      + (el.dataset.coins ? `<div class="coins">${coins(+el.dataset.coins, true)}</div>` : "");   // a price, with its coin icons
+      + (el.dataset.coins ? `<div class="coins">${coins(+el.dataset.coins, true)}</div>` : "")   // a price, with its coin icons
+      + (el.dataset.without ? `<div>Without them: <b class="${el.dataset.withoutCls}">${esc(el.dataset.without)}</b></div>` : "");   // a fight's odds with no supplies, in its verdict color
     tt.hidden = false;
   }
   tt.style.left = "0px"; tt.style.width = "";   // measure at full width, then keep that width: near the right edge the browser would squish it
@@ -1721,8 +1723,11 @@ function combatHtml() {
     zone.map(m => {
       const r = perHourFight(m), seen = S.firsts.includes(m.name), locked = S.level.combat < m.unlock;
       const rec = recommended(m), running = S.field?.kind === "mob" && S.field.name === m.name;
-      const verdict = r.win >= .995 ? `<span class="verdict v-safe" title="You always win with your gear, bandages and Healing Potions">Safe</span>`
-        : `<span class="verdict ${r.win >= .5 ? "v-risky" : "v-deadly"}" title="You win ${pct(r.win)} of fights with your gear, bandages and Healing Potions">${r.win >= .5 ? "Risky" : "Deadly"} · ${pct(r.win)}</span>`;
+      const band = w => w >= .5 ? ["v-risky", `Risky · ${pct(w)}`] : ["v-deadly", `Deadly · ${pct(w)}`];
+      const bare = deathChance(m), [cls, odds] = band(r.win), [bareCls, bareOdds] = band(1 - bare);   // bare: armor alone, no supplies
+      const verdict = r.win < .995 ? `<span class="verdict ${cls}" title="You win ${pct(r.win)} of fights with your gear, bandages and Healing Potions">${odds}</span>`
+        : bare <= .005 ? `<span class="verdict v-safe" title="You always win with your gear">Safe</span>`
+        : `<span class="verdict v-safe" title="Safe: only while your bandages and Healing Potions last." data-without="${bareOdds}" data-without-cls="${bareCls}">Safe<img src="${ic(POTION_ICON)}" alt="with supplies"></span>`;
       const gear = `<span class="gear" style="color:${glColor(rec)}" title="Gear Level ${rec}: the armor you need to win 95% of these fights. Yours is ${yours}. Your weapon only changes how fast you kill."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3z"/></svg>Gear Level ${rec}</span>`;
       return `<div class="mob ${m.boss ? "boss" : ""}"><img src="${m.image}" alt="">
         ${m.trait ? `<span class="trait" title="${GD.traits[m.trait].text}">${m.trait}</span>` : ""}

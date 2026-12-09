@@ -227,6 +227,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .gear { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
 .gear svg { width: 13px; height: 13px; fill: currentColor; filter: drop-shadow(0 1px 0 #000); }
 .verdict { font-weight: 800; letter-spacing: .04em; text-transform: uppercase; font-size: 11.5px; padding: 1px 7px; border-radius: 3px; border: 1px solid currentColor; background: var(--well); }
+.verdict img { width: 15px; height: 15px; margin: -2px -3px -2px 2px; vertical-align: -1px; mix-blend-mode: lighten; clip-path: inset(8%); }   /* lighten: the icon's dark background fades into the label */
 .v-safe { color: var(--green); } .v-risky { color: var(--yellow); } .v-deadly { color: var(--red); }
 .mob .wbtn { align-self: center; margin-top: auto; }
 .mob .trait { position: absolute; top: 10px; right: 10px; z-index: 1; }
