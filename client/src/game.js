@@ -1701,7 +1701,7 @@ function rowsHtml(k) {
           return `<li><button class="pick ${deKindOf(e) === g ? "on" : ""} ${n ? "" : "short"}" data-de="${e.rank}:${g}" title="Disenchant spare ${label.toLowerCase()} of this rank">${label}<span class="have">${n}</span></button></li>`; }).join("")}</ul>`
       : kind === "craft"
       ? `<ul class="mats">${e.reagents.map(n => { const have = Math.floor(S.stock[n] || 0), need = qtyOf(e);
-          return `<li class="${have < need ? "short" : ""}" data-item="${esc(n)}"><img src="${ic(BY_NAME[n].icon)}" alt=""><span>${need}× ${esc(n)}</span><span class="have">${have}</span></li>`; }).join("")}</ul>`
+          return `<li class="${have < need ? "short" : ""}" data-item="${esc(n)}"><img src="${ic(BY_NAME[n].icon)}" alt=""><span>${need}× ${esc(n)}</span><span class="have">${have} / ${capOf(n)}</span></li>`; }).join("")}</ul>`
       : `<ul class="mats"><li><img src="${bagIcon}" alt=""><span>In Bags</span><span class="have">${Math.floor(S.stock[e.name] || 0)} / ${bagCap()}</span></li></ul>`;
     const rate = hr.c.name === "red" ? `<b class="c-red">${pct(hr.c.chance)}</b> per try<br><span title="Average time per success">~${fmtT(hr.t / hr.c.chance)} per success</span>`
       : hr.hr > 0 ? `${pace(hr.hr)}<br><span>${fmtT(hr.t)} each</span>` : `${S.level[k] >= 300 ? "Maxed" : e.legendary ? "Legendary" : "no skill"}<br><span>${fmtT(hr.t)} each</span>`;
