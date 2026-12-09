@@ -421,8 +421,10 @@ function takeSupply(kind) {
 }
 // One elixir and one food run at a time: the kind you picked keeps going from your bags, best first,
 // until that kind runs out. Nothing picked yet: the first kind you have is picked for you.
-// A higher rank of the running kind takes over as soon as it's in the bags.
+// A higher rank takes over as soon as it's in the bags, for the running kind and the paused ones alike.
 function refreshBuffs() {
+  for (const [k, p] of Object.entries(S.paused))
+    if ((S.supplies[k] || []).some(n => BY_NAME[n].rank > p.rank)) delete S.paused[k];
   for (const [group, kinds] of [["elixir", ELIXIRS], ["food", FOODS]]) {
     if (!kinds.includes(S.pick[group])) S.pick[group] = kinds.find(k => (S.supplies[k] || []).length) || null;
     const role = S.pick[group], list = role ? S.supplies[role] || [] : [];
