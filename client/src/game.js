@@ -1799,7 +1799,7 @@ function renderPane() {
       box = box.replace('class="eq', `${click} class="eq${picked ? " picked" : ""}${click ? " use" : ""}`);
       return `<div class="sup">${box}<div class="stock" role="img" aria-label="${list.length} of ${BAL.buffs.keep} left">${"<i></i>".repeat(list.length)}${"<i class=\"off\"></i>".repeat(BAL.buffs.keep - list.length)}</div></div>`;
     };
-    const supplyRow = (label, kinds) => `<div class="blbl">${label}</div><div class="irow">${kinds.map(supplySlot).join("")}</div>`;
+    const supplyRow = (label, kinds) => `<div class="subh">${label}</div><div class="irow">${kinds.map(supplySlot).join("")}</div>`;
     const frMissing = f => `<div class="eq empty" title="${esc(f.name)}: ${f.slot === "Potion" || f.slot === "Food" ? "none in your bags" : "not crafted yet"} (${P[f.profession].name} ${f.unlock}). For the Ragnaros fight."><img src="${ic(f.icon)}" alt="" style="filter:grayscale(1)"></div>`;
     el.html = `<div class="doll">
         <div class="col">${["Head", "Shoulder", "Back", "Chest"].map(s => eqBox(S.armor[s], s)).join("")}</div>
@@ -1811,10 +1811,9 @@ function renderPane() {
         : `<div class="eq empty" title="${w}: ${STRONG[w]} Craft one with Blacksmithing."><img src="${ic(GD.ui_icons.slot_MainHand)}" alt="${w} empty"></div>`}${w}</div>`).join("")}</div>
       <div class="subh">Tools</div>
       <div class="irow">${GATHER.slice().sort().map(k => S.tools[k] ? eqBox(S.tools[k], "MainHand") : `<div class="eq empty" title="${P[k].name} tool: craft one with Engineering"><img src="${ic(P[k].icon)}" alt="" style="filter:grayscale(1)"></div>`).join("")}</div>
-      <div class="subh">Potions &amp; Food</div>
       ${supplyRow("Potions", hasCleanse() ? [...ELIXIRS, CLEANSE] : ELIXIRS)}
       ${supplyRow("Food", FOODS)}
-      <div class="blbl">${inRoom("first_aid") ? "First Aid" : "Healing"}</div><div class="irow">${supplySlot("Healing")}${inRoom("first_aid") ? `<div class="sup">${bandageBox}</div>` : ""}</div>
+      <div class="subh">${inRoom("first_aid") ? "First Aid" : "Healing"}</div><div class="irow">${supplySlot("Healing")}${inRoom("first_aid") ? `<div class="sup">${bandageBox}</div>` : ""}</div>
       ${learned("enchanting") || Object.keys(S.enchants).length ? `<div class="subh">Enchants</div><div class="irow">${ENCHANTS.map(enchantBox).join("")}</div>` : ""}
       ${moltenCore && slotData.goal !== "master_professions" ? `<div class="subh">Fire Resistance Set</div><div class="irow">${FR_PIECES.map(f => S.crafted.includes(f.name) ? eqBox(f.name, f.slot) : frMissing(f)).join("")}
         ${FR_SUPPLIES.map(([kind, f]) => (S.supplies[kind] || []).length ? supplySlot(kind) : frMissing(f)).join("")}</div>` : ""}`;
