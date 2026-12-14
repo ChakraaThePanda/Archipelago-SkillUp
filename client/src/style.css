@@ -190,6 +190,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mats li .have::before { content: "("; } .mats li .have::after { content: ")"; }
 .mats li img { width: 18px; height: 18px; border-radius: 2px; box-shadow: 0 0 0 1px #000; }
 .mats li .have { color: var(--mute); }
+[data-go] { cursor: pointer; }
 .mats li.short span:nth-child(2) { color: var(--red); }
 .mats.de { grid-auto-flow: column; gap: 6px; }
 .mats.de li { display: block; }

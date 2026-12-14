@@ -1668,7 +1668,7 @@ function bagsHtml() {
     `<button class="${i === bagTab ? "on" : ""}" data-bt="${i}"><span>${r.name}</span><small>${r.start}-${r.cap}</small></button>`).join("")}</div>`;
   const r = bagTab, mats = k => GD.materials.filter(m => m.profession === k && m.rank === r);
   const tile = e => { const n = have(e.name), c = capOf(e.name);
-    return `<div class="bitem ${n ? "" : "empty"}"><img class="icon" src="${ic(e.icon)}" alt="" data-item="${esc(e.name)}">
+    return `<div class="bitem ${n ? "" : "empty"}" data-go="${esc(e.name)}"><img class="icon" src="${ic(e.icon)}" alt="" data-item="${esc(e.name)}">
       <div class="bn"><span class="q${e.quality || 1}" data-item="${esc(e.name)}">${esc(e.name)}</span>
         <div class="sbar ${n >= c ? "full" : ""}"><i style="width:${pct(n / c)}"></i><span><span></span><span>${n} / ${c}</span></span></div></div>
       ${n ? `<button class="wbtn sell" data-sell="${esc(e.name)}" data-tip="Sell All ${n}" data-coins="${n * sellValue(e.name)}">Sell</button>` : ""}</div>`; };
@@ -1714,7 +1714,7 @@ function rowsHtml(k) {
           return `<li><button class="pick ${deKindOf(e) === g ? "on" : ""} ${n ? "" : "short"}" data-de="${e.rank}:${g}" title="Disenchant spare ${label.toLowerCase()} of this rank">${label}<span class="have">${n}</span></button></li>`; }).join("")}</ul>`
       : kind === "craft"
       ? `<ul class="mats">${e.reagents.map(n => { const have = Math.floor(S.stock[n] || 0), need = qtyOf(e);
-          return `<li class="${have < need ? "short" : ""}" data-item="${esc(n)}"><img src="${ic(BY_NAME[n].icon)}" alt=""><span>${need}× ${esc(n)}</span><span class="have">${have} / ${capOf(n)}</span></li>`; }).join("")}</ul>`
+          return `<li class="${have < need ? "short" : ""}" data-item="${esc(n)}" data-go="${esc(n)}"><img src="${ic(BY_NAME[n].icon)}" alt=""><span>${need}× ${esc(n)}</span><span class="have">${have} / ${capOf(n)}</span></li>`; }).join("")}</ul>`
       : `<ul class="mats"><li><img src="${bagIcon}" alt=""><span>In Bags</span><span class="have">${Math.floor(S.stock[e.name] || 0)} / ${bagCap()}</span></li></ul>`;
     const rate = hr.c.name === "red" ? `<b class="c-red">${pct(hr.c.chance)}</b> per try<br><span title="Average time per success">~${fmtT(hr.t / hr.c.chance)} per success</span>`
       : hr.hr > 0 ? `${pace(hr.hr)}<br><span>${fmtT(hr.t)} each</span>` : `${S.level[k] >= 300 ? "Maxed" : e.legendary ? "Legendary" : "no skill"}<br><span>${fmtT(hr.t)} each</span>`;
@@ -1879,9 +1879,10 @@ function render() {
 
 // ---- input -------------------------------------------------------------------------------
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("button, [data-pick], [data-cleanse]");
+  const t = ev.target.closest("button, [data-pick], [data-cleanse], [data-go]");
   if (!t || !S) return;
   if (t.matches(".prof")) { bagsOpen = false; selected = t.dataset.k; tab = rankTabFor(selected); showView("main"); render(); return; }
+  if (t.dataset.go) { goTo(t.dataset.go); return; }
   if (t.dataset.tab === "bags") { bagsOpen = !bagsOpen; bagTab = null; if (bagsOpen) showView("main"); render(); return; }
   if (t.dataset.bt !== undefined) { bagTab = +t.dataset.bt; renderDetail(); return; }
   if (t.dataset.t !== undefined) { tab = +t.dataset.t; (S.lastTab ||= {})[selected] = tab; dirty = true; renderDetail(); return; }
@@ -1906,6 +1907,12 @@ document.addEventListener("click", ev => {
     dirty = true; render(); return;
   }
 });
+// Clicking a reagent or a bag item opens the page it comes from: its profession, at its rank
+function goTo(name) {
+  const e = BY_NAME[name], k = e?.profession;
+  if (!k || !learned(k)) return;
+  bagsOpen = false; selected = k; tab = e.rank; showView("main"); render();
+}
 // Which rank to show when opening a profession: always the one you last looked at. The first time,
 // the highest rank you own with something orange or yellow (still worth XP), else anything doable.
 function rankTabFor(k) {
