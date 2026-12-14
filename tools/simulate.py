@@ -172,7 +172,7 @@ class Sim:
         self.buff = {}                              # role -> (until, rank)
         self.pick = {"elixir": None, "food": None}  # the elixir and the food the player runs
         self.paused = {}                            # role -> (time left, rank) of a switched-out buff
-        self.ward = 0.0
+        self.ward = self.cleanse_ready = 0.0
         self.debuff = {}                            # name -> until
         self.fr_done = set()
         self.thunderfury = False
@@ -336,10 +336,12 @@ class Sim:
 
     def cleanse(self):
         """At a check-in, with a trap effect on: drink a Cleansing potion."""
-        if not self.consumables[CLEANSE] or not any(u > self.t for u in self.debuff.values()):
+        if (not self.consumables[CLEANSE] or self.t < self.cleanse_ready
+                or not any(u > self.t for u in self.debuff.values())):
             return
         rank = max(self.consumables[CLEANSE])
         self.consumables[CLEANSE].remove(rank)
+        self.cleanse_ready = self.t + self.buff_cfg["cleansing_cooldown"][rank] * 60
         self.debuff = {}
         self.ward = max(self.ward, self.t + self.buff_cfg["cleansing_ward"][rank] * 60)
 

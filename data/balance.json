@@ -48,8 +48,7 @@
     "_about": "Units of each reagent per craft, by role. XP multiplier by role (Sword = 1).",
     "reagent_qty": 2,
     "role_qty_mult": {"Sword": 1.0, "Dagger": 1.25, "Mace": 1.5, "Axe": 2.0, "Bandage": 0.5,
-      "Armor enchant": 0.5, "Weapon enchant": 0.5, "Tool enchant": 0.5,
-      "Cleansing potion": 25},
+      "Armor enchant": 0.5, "Weapon enchant": 0.5, "Tool enchant": 0.5},
     "role_xp_mult": {"Sword": 1.0, "Dagger": 1.15, "Mace": 1.3, "Axe": 1.5},
     "fr_qty": 5
   },
@@ -153,7 +152,9 @@
     },
     "_effects": "Gathering elixir: gathering speed. Damage elixir: weapon damage. Crafting elixir: each craft has that chance to make one more for free, skill included (not disenchanting or the Ragnaros pieces). XP foods: skill gain of that kind (Gathering XP food: gathering only, Combat XP food: fighting only). Feast: skill gain from everything",
     "cleansing_ward": [0, 10, 20, 30],
-    "_cleansing_ward": "Cleansing potion, drunk with a click: ends every trap effect and Resurrection Sickness, and calls off a coming ambush. Then wards off new trap effects for this many minutes, per rank"
+    "_cleansing_ward": "Cleansing potion, drunk with a click: ends every trap effect and Resurrection Sickness, and calls off a coming ambush. Then wards off new trap effects for this many minutes, per rank",
+    "cleansing_cooldown": [10, 8, 6, 4],
+    "_cleansing_cooldown": "minutes before another Cleansing potion can be drunk, by the rank of the one just drunk"
   },
 
   "first_aid": {

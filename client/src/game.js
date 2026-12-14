@@ -84,7 +84,7 @@ function newSave() {
     gold: 0, stock: {}, bags: 0, crafted: [], firsts: [], weapons: {}, armor: {}, tools: {}, supplies: {}, buffs: {},
     debuffs: {}, rested: 0, field: null, fieldT: 0, work: null, workT: 0, applied: 0, bagBonus: 0, sellBonus: 0,
     clothAcc: 0, unsold: 0, corpseUntil: 0, ambush: 0, ambushing: null, ragnarosWon: false, ragReadyAt: 0, goalSent: false, deaths: 0, deathStreak: 0,
-    trinket: false, trinketNew: false, trinketBonus: 0, played: 0, enchants: {}, deKind: {}, pick: {}, paused: {}, wardUntil: 0, potionSaves: 0, extraCrafts: 0 };
+    trinket: false, trinketNew: false, trinketBonus: 0, played: 0, enchants: {}, deKind: {}, pick: {}, paused: {}, wardUntil: 0, cleanseReadyAt: 0, potionSaves: 0, extraCrafts: 0 };
 }
 
 // ============================================================================================
@@ -446,16 +446,19 @@ function pickBuff(kind) {
   refreshBuffs();
 }
 // Cleansing potion: ends every trap effect and Resurrection Sickness, calls off a coming ambush,
-// then wards off new trap effects for a while (higher ranks: longer)
+// then wards off new trap effects for a while (higher ranks: longer). Then a cooldown (higher ranks: shorter)
 function cleanse() {
+  if (cleanseWait() > 0) return;
   const name = takeSupply(CLEANSE);
   if (!name) return;
+  S.cleanseReadyAt = S.clock + BAL.buffs.cleansing_cooldown[BY_NAME[name].rank] * 60;
   S.debuffs = {};
   if (!S.ambushing) S.ambush = 0;
   S.wardUntil = Math.max(S.wardUntil, S.clock + BAL.buffs.cleansing_ward[BY_NAME[name].rank] * 60);   // never shortens a ward you have
   toast(`${name}: you feel clean${BAL.buffs.cleansing_ward[BY_NAME[name].rank] ? `, and warded for ${BAL.buffs.cleansing_ward[BY_NAME[name].rank]} min` : ""}.`);
 }
 const warded = () => S.wardUntil > S.clock;
+const cleanseWait = () => Math.max(0, S.cleanseReadyAt - S.clock);
 
 // ---- Ragnaros --------------------------------------------------------------------------------
 const FR_PIECES = GD.fire_resistance_set.filter(f => ARMOR_SLOTS.includes(f.slot));
@@ -1278,7 +1281,7 @@ function itemTip(name, note) {
   else if (role === "Crafting elixir") { line(`Use: Each craft has a ${buffPct(role, e.rank)}% chance to make one more for free, skill included, for ${BAL.buffs.minutes} min.`, "tt-green");
     if (S.extraCrafts) line(`Free extra crafts so far: ${S.extraCrafts}`, "tt-mute"); }
   else if (role === CLEANSE) { const w = BAL.buffs.cleansing_ward[e.rank];
-    line(`Use: Ends every trap effect and Resurrection Sickness, and calls off a coming ambush.${w ? ` Then wards off traps for ${w} min.` : ""}`, "tt-green"); }
+    line(`Use: Ends every trap effect and Resurrection Sickness, and calls off a coming ambush.${w ? ` Then wards off traps for ${w} min.` : ""} (${BAL.buffs.cleansing_cooldown[e.rank]} Min Cooldown)`, "tt-green"); }
   else if (ENCHANTS.includes(role)) line(`Enchant: Increases your ${ENCHANT_TEXT[role]} by ${enchantPct(role, e.rank)}%. Stays when you upgrade.`, "tt-green");
   else if (role === "Disenchant") line(`Breaks a spare ${RANKS[e.rank].name} piece from your bags into Dust, plus an Essence from weapons or a Shard from tools.`, "tt-green");
   else if (BAL.buffs.effects[role]) line(`Use: Increases your ${BUFF_TEXT[role]} by ${buffPct(role, e.rank)}% for ${BAL.buffs.minutes} min.`, "tt-green");
@@ -1787,15 +1790,15 @@ function renderPane() {
     const supplySlot = kind => {
       const list = S.supplies[kind] || [], on = active(S.buffs, kind) ? S.buffs[kind] : null;
       const best = [...list].sort((a, b) => tier(b) - tier(a))[0], group = BUFF_GROUP[kind], picked = group && S.pick[group] === kind;
-      const ward = kind === CLEANSE && warded() ? S.wardUntil - S.clock : 0;
+      const ward = kind === CLEANSE && warded() ? S.wardUntil - S.clock : 0, wait = kind === CLEANSE ? cleanseWait() : 0;
       const act = group ? (picked ? (on ? "Running" : "Picked: runs when you have one") : list.length ? "Click to run this one instead" : "")
-        : kind === CLEANSE ? (list.length ? "Click to drink one" : "") : "";
+        : kind === CLEANSE ? (wait ? `Ready again in ${fmtT(wait)}` : list.length ? "Click to drink one" : "") : "";
       const paused = S.paused[kind];
       const tip = `${title(kind)}: ${list.length} / ${BAL.buffs.keep} in stock${on ? `, ${fmtT(on.until - S.clock)} left` : ""}${paused ? `, ${fmtT(paused.left)} left on a paused one` : ""}${ward ? `, warded for ${fmtT(ward)}` : ""}${act ? `. ${act}` : ""}`;
-      const timer = on ? fmtT(on.until - S.clock) : ward ? fmtT(ward) : "";
+      const timer = on ? fmtT(on.until - S.clock) : ward ? fmtT(ward) : wait ? fmtT(wait) : "";
       let box = on || best || paused ? eqBox(on?.name || paused?.name || best, "", timer ? `<span class="timer">${timer}</span>` : "", tip)
         : `<div class="eq empty" title="${tip}"><img src="${ic(kindIcon(kind))}" alt="${tip}" style="filter:grayscale(1)"></div>`;
-      const click = group && !picked && (list.length || paused) ? `data-pick="${esc(kind)}"` : kind === CLEANSE && list.length ? `data-cleanse="1"` : "";
+      const click = group && !picked && (list.length || paused) ? `data-pick="${esc(kind)}"` : kind === CLEANSE && list.length && !wait ? `data-cleanse="1"` : "";
       box = box.replace('class="eq', `${click} class="eq${picked ? " picked" : ""}${click ? " use" : ""}`);
       return `<div class="sup">${box}<div class="stock" role="img" aria-label="${list.length} of ${BAL.buffs.keep} left">${"<i></i>".repeat(list.length)}${"<i class=\"off\"></i>".repeat(BAL.buffs.keep - list.length)}</div></div>`;
     };
