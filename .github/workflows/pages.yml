@@ -8,6 +8,9 @@
 #     (release runs come from a tag, which the default "main only" rule blocks)
 #
 # Pre-releases are skipped. Run it by hand to re-publish the latest release, or a given tag.
+# GitHub names each deployment after the commit the run starts from and skips one it has seen,
+# so a release on a commit that was already published (e.g. after moving a tag) needs a hand run
+# from a newer main commit.
 name: Publish the game
 
 on:
