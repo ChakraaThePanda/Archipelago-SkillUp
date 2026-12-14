@@ -352,8 +352,7 @@ class Sim:
         self.earned_by[source] += copper
 
     def storage_cap(self):
-        start = BAL["storage"]["start_by_speed"].get(self.speed_name, BAL["storage"]["start"])
-        return start * BAL["storage"]["per_bag_mult"] ** self.bags * (1 + self.storage_bonus)
+        return BAL["storage"]["by_bags_by_speed"].get(self.speed_name, BAL["storage"]["by_bags"])[self.bags] + self.storage_bonus
 
     def store(self, name, qty):
         cap = self.buff_cfg["keep"] if name in BANDAGE_NAMES else self.storage_cap()   # bandages: kept like potions

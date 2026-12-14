@@ -97,7 +97,7 @@ MOLTEN_CORE = "Molten Core"
 USEFUL = {  # name -> copies in the pool
     "Speed Upgrade": 26,     # a free Shop Speed level for the profession with the fewest
     "XP Upgrade": 26,        # a free Shop XP level for the profession with the fewest
-    "Bag Upgrade": 8,        # +15% bag space per material
+    "Bag Upgrade": 8,        # +25 bag space per material
     "Better Sell Value": 3,  # +10% sell prices
 }
 FILLER = {  # name -> weight

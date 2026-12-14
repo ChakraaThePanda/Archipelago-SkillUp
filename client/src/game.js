@@ -82,7 +82,7 @@ function newSave() {
   const per = v => Object.fromEntries(PROFS.map(p => [p.key, v]));
   return { v: SAVE_VERSION, savedAt: Date.now(), clock: 0, level: per(1), xp: per(0), xpBase: BAL.xp.base, speedLv: per(0), xpLv: per(0),
     gold: 0, stock: {}, bags: 0, crafted: [], firsts: [], weapons: {}, armor: {}, tools: {}, supplies: {}, buffs: {},
-    debuffs: {}, rested: 0, field: null, fieldT: 0, work: null, workT: 0, applied: 0, bagBonus: 0, sellBonus: 0,
+    debuffs: {}, rested: 0, field: null, fieldT: 0, work: null, workT: 0, applied: 0, bagUps: 0, sellBonus: 0,
     clothAcc: 0, unsold: 0, corpseUntil: 0, ambush: 0, ambushing: null, ragnarosWon: false, ragReadyAt: 0, goalSent: false, deaths: 0, deathStreak: 0,
     trinket: false, trinketNew: false, trinketBonus: 0, played: 0, enchants: {}, deKind: {}, pick: {}, paused: {}, wardUntil: 0, cleanseReadyAt: 0, potionSaves: 0, extraCrafts: 0 };
 }
@@ -96,7 +96,7 @@ const xpNeed = L => BAL.xp.base * (1 + L / BAL.xp.per_level);
 const speedName = () => ({ long: "Long", normal: "Normal", sync: "Sync" }[slotData.game_speed] || "Normal");
 const gameSpeed = () => BAL.xp.game_speed[speedName()];
 const baseTime = (kind, rank, slot) => BAL.actions[kind] * BAL.actions.rank_growth ** rank * (1 + BAL.actions.slot_growth * slot);
-const bagCap = () => Math.floor((BAL.storage.start_by_speed[speedName()] ?? BAL.storage.start) * BAL.storage.per_bag_mult ** S.bags * (1 + S.bagBonus));
+const bagCap = () => (BAL.storage.by_bags_by_speed[speedName()] ?? BAL.storage.by_bags)[S.bags] + S.bagUps * BAL.pool.useful["Bag Upgrade"].storage;
 
 function colorOf(level, unlock) {
   const gap = level - unlock;
@@ -646,7 +646,7 @@ function oneShot(name) {
       lv[k]++;
       return `${esc(P[k].name)} ${speedUp ? "speed" : "XP"} +${pctOf(step)} (now +${pctOf(lv[k] * step)})`;
     }
-    case "Bag Upgrade": S.bagBonus += BAL.pool.useful["Bag Upgrade"].storage; return `Bags now hold ${bagCap()} of each material`;
+    case "Bag Upgrade": S.bagUps++; return `Bags now hold ${bagCap()} of each material`;
     case "Better Prices": case "Better Sell Value": S.sellBonus += BAL.pool.useful["Better Sell Value"].sell;
       return `Everything you sell is worth +${pctOf(BAL.pool.useful["Better Sell Value"].sell)} (now +${pctOf(S.sellBonus)})`;
     case "Coin Pouch": {
@@ -847,6 +847,7 @@ function normalize(saved) { // fills in anything an older save doesn't have
   const was = saved?.xpBase ?? 12;   // XP per skill point changed: keep each bar's progress, not its raw XP
   if (was !== BAL.xp.base) for (const k in s.xp) s.xp[k] *= BAL.xp.base / was;
   s.xpBase = BAL.xp.base;
+  if ("bagBonus" in s) { s.bagUps = Math.round(s.bagBonus / 0.15); delete s.bagBonus; }   // Bag Upgrades were +15% each, now a flat amount
   // kinds were renamed and reshuffled: each item goes back to its own kind; ones that no longer exist are sold
   const supplies = s.supplies; s.supplies = {};
   for (const [kind, list] of Object.entries(supplies)) for (const n of list) {
@@ -1274,7 +1275,7 @@ function itemTip(name, note) {
   else if (e.weapon) { row("Main Hand", "Sword · Legendary"); line("Equip: Counts as the right weapon against every creature, Ragnaros included.", "tt-green"); weaponRows(e, "Sword", L); }
   else if (WEAPONS.includes(role)) { row("Main Hand", role); line(STRONG[role], "tt-green"); weaponRows(e, role, L); }
   else if (TOOL_FOR[role]) line(`Equip: Increases your ${P[TOOL_FOR[role]].name} speed by ${Math.round((e.rank + 1) * BAL.tools.step * 100)}%.`, "tt-green");
-  else if (role === "Bag") line("Crafting your first one doubles how much of each material you can hold.", "tt-green");
+  else if (role === "Bag") line("Crafting your first one raises how much of each material you can hold.", "tt-green");
   else if (role === "Healing") { line(`Use: Restores ${healOf(name)} health when a fight would kill you, if that saves you.`, "tt-green");
     if (S.potionSaves) line(`Healing Potions have saved you ${S.potionSaves} time${S.potionSaves > 1 ? "s" : ""}.`, "tt-mute"); }
   else if (BANDAGES.includes(role)) line(`Use: Heals ${healOf(name)} health over a risky fight. Used as one starts.`, "tt-green");

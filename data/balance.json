@@ -54,11 +54,10 @@
   },
 
   "storage": {
-    "_about": "Cap per material. Each first-crafted Tailoring bag doubles it. Overflow sells.",
-    "start": 50,
-    "start_by_speed": {"Sync": 150},
-    "_start_by_speed": "Sync starts with two extra bags' worth of room: crafting stays stocked between check-ins at that pace",
-    "per_bag_mult": 2
+    "_about": "Cap per material: by_bags[number of Tailoring bags crafted], plus a flat amount per Bag Upgrade. All 4 bags + all 8 upgrades = 1000 at every speed. Overflow sells.",
+    "by_bags": [50, 100, 200, 400, 800],
+    "by_bags_by_speed": {"Sync": [150, 250, 400, 600, 800]},
+    "_by_bags_by_speed": "Sync starts with more room (crafting stays stocked between check-ins at that pace) and ends at the same max"
   },
 
   "gold": {
@@ -115,7 +114,7 @@
     "useful": {
       "Speed Upgrade": {"count": 26, "shop": "speed", "_": "a free Shop Speed level for the profession with the fewest (ties: lowest skill)"},
       "XP Upgrade": {"count": 26, "shop": "xp", "_": "a free Shop XP level for the profession with the fewest (ties: lowest skill)"},
-      "Bag Upgrade": {"count": 8, "storage": 0.15, "_": "+15% bag space (per material) each"},
+      "Bag Upgrade": {"count": 8, "storage": 25, "_": "+25 bag space (per material) each"},
       "Better Sell Value": {"count": 3, "sell": 0.10, "_": "+10% sell prices each"}
     },
     "filler": {
