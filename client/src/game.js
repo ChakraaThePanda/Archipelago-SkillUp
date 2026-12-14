@@ -1099,7 +1099,7 @@ function coins(c, compact = false, short = false) { // short: from 1000 gold on,
   const shown = compact ? parts.filter(([v]) => v) : parts.filter(([v], i) => v || i === 2 || (i === 1 && g));
   return (shown.length ? shown : [parts[2]]).map(([v, i, a]) => `<span class="n ${a}">${v}</span><img src="${ic(i)}" alt="${a}">`).join("");
 }
-const lvl = (c, u) => `<span class="lvl c-${c.name}" title="Skill ${u}: ${COLOR_TIP[c.name]}">${u}</span>`;
+const lvl = (c, u, more = "") => `<span class="lvl c-${c.name}" title="Skill ${u}: ${COLOR_TIP[c.name]}${more}">${u}</span>`;
 const pace = hr => hr > 0 ? `<span title="One skill level every ${fmtT(3600 / hr)}">+1 / <b>${fmtT(3600 / hr)}</b></span>` : "";
 const pips = (lv, open = 10) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < lv ? "on" : i >= open ? "lock" : ""}"></i>`).join("")}</span>`;
 function popup(html, cls = "") {
@@ -1748,9 +1748,9 @@ function combatHtml() {
       return `<div class="mob ${m.boss ? "boss" : ""}"><img src="${m.image}" alt="">
         ${m.trait ? `<span class="trait" title="${GD.traits[m.trait].text}">${m.trait}</span>` : ""}
         <div class="plate"><span class="nm">${m.name}</span>
-        <span class="lv">${lvl(r.c, m.unlock)} Level ${m.level}${m.classification !== "Normal" ? " · " + m.classification : ""} · <span class="mhp">${Math.round(needDps(m) * mobBase(m)).toLocaleString("en-US")} HP</span></span></div>
+        <span class="lv">${lvl(r.c, m.unlock, outclassed(m) ? `, dies ${Math.round(outclassed(m) * 100)}% faster` : "")} Level ${m.level}${m.classification !== "Normal" ? " · " + m.classification : ""} · <span class="mhp">${Math.round(needDps(m) * mobBase(m)).toLocaleString("en-US")} HP</span></span></div>
         <div class="gearrow">${gear}${locked ? "" : verdict}</div>
-        <div class="rate">${locked ? `<span class="mute">Not enough Combat skill yet</span>` : `${r.hr > 0 ? pace(r.hr) : "no skill"} · ${fmtT(r.t)} per kill${outclassed(m) ? ` · <span title="Outclassed: you've outleveled this creature, so it dies faster">${Math.round(outclassed(m) * 100)}% faster</span>` : ""}`}</div>
+        <div class="rate">${locked ? `<span class="mute">Not enough Combat skill yet</span>` : `${r.hr > 0 ? pace(r.hr) : "no skill"} · ${fmtT(r.t)} per kill`}</div>
         ${checkLabel(seen)}
         ${locked ? `<button class="wbtn" disabled>Requires Combat ${m.unlock}</button>` : `<button class="wbtn ${running ? "on" : ""}" data-do="mob" data-name="${esc(m.name)}">${running ? "Stop" : "Fight"}</button>`}</div>`;
     }).join("") + `</div>`;
