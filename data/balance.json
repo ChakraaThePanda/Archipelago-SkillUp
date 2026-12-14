@@ -101,6 +101,8 @@
     "death_span": 0.4,
     "ratio_min": 0.4,
     "ratio_max": 4.0,
+    "outclassed": {"green": 0.25, "grey": 0.5},
+    "_outclassed": "creatures you've outleveled (green or grey to your Combat skill) die this much faster, after the gear ratio: speeds up cloth farming without touching XP (those colors pay little or none)",
     "death_time": 120,
     "corpse_run": 30,
     "_death_time": "seconds lost per death: 30 s corpse run + 3 min of Resurrection Sickness at half combat speed (about 90 s)",

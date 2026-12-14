@@ -420,7 +420,13 @@ class Sim:
         time but not the damage you take: survival comes from gear, speed from the Shop."""
         c = self.cmb
         dps = self.weapon_dps(mob["trait"]) * (1 + self.buff_value("Damage elixir"))
-        return self.mob_base_time(mob) * min(max(self.need_dps(mob) / dps, c["ratio_min"]), c["ratio_max"])
+        return self.mob_base_time(mob) * min(max(self.need_dps(mob) / dps, c["ratio_min"]), c["ratio_max"]) / (1 + self.outclassed(mob))
+
+    def outclassed(self, mob):
+        """Kill-speed bonus against creatures you've outleveled (green or grey to your Combat skill)."""
+        gap = self.level["combat"] - mob["unlock"]
+        color = next((name for name, (upto, _) in self.xpb["colors"].items() if gap < upto), "grey") if gap >= 0 else "red"
+        return self.cmb["outclassed"].get(color, 0)
 
     def best_bandage(self):
         have = [r for r in BANDAGE_RECIPES if self.stock[r["name"]] >= 1]

@@ -150,7 +150,8 @@ function mobDamage(m) {
   return C.danger * expected * (m.boss ? C.boss_damage_mult : 1);
 }
 const deathChance = (m, hp = maxHp()) => clamp((mobDamage(m) / hp - C.death_start) / C.death_span, 0, 1);
-const gearFightTime = m => mobBase(m) * clamp(needDps(m) / (weaponDps(m.trait) * (1 + buffValue("Damage elixir"))), C.ratio_min, C.ratio_max);
+const outclassed = m => C.outclassed[colorOf(S.level.combat, m.unlock).name] || 0;   // green/grey creatures die faster
+const gearFightTime = m => mobBase(m) * clamp(needDps(m) / (weaponDps(m.trait) * (1 + buffValue("Damage elixir"))), C.ratio_min, C.ratio_max) / (1 + outclassed(m));
 const recCache = {};
 // The lowest armor Gear Level where you win 95% of fights. Counts partial sets: 3 white pieces and
 // 4 empty slots is Gear Level 11. Tiers: empty, white, green, blue, purple. Never changes.
@@ -1749,7 +1750,7 @@ function combatHtml() {
         <div class="plate"><span class="nm">${m.name}</span>
         <span class="lv">${lvl(r.c, m.unlock)} Level ${m.level}${m.classification !== "Normal" ? " · " + m.classification : ""} · <span class="mhp">${Math.round(needDps(m) * mobBase(m)).toLocaleString("en-US")} HP</span></span></div>
         <div class="gearrow">${gear}${locked ? "" : verdict}</div>
-        <div class="rate">${locked ? `<span class="mute">Not enough Combat skill yet</span>` : `${r.hr > 0 ? pace(r.hr) : "no skill"} · ${fmtT(r.t)} per kill`}</div>
+        <div class="rate">${locked ? `<span class="mute">Not enough Combat skill yet</span>` : `${r.hr > 0 ? pace(r.hr) : "no skill"} · ${fmtT(r.t)} per kill${outclassed(m) ? ` · <span title="Outclassed: you've outleveled this creature, so it dies faster">${Math.round(outclassed(m) * 100)}% faster</span>` : ""}`}</div>
         ${checkLabel(seen)}
         ${locked ? `<button class="wbtn" disabled>Requires Combat ${m.unlock}</button>` : `<button class="wbtn ${running ? "on" : ""}" data-do="mob" data-name="${esc(m.name)}">${running ? "Stop" : "Fight"}</button>`}</div>`;
     }).join("") + `</div>`;
