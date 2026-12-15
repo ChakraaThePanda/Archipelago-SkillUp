@@ -45,6 +45,7 @@
   --skill-top: #5a86ff; --skill-dk: #13307f;
   --plate-hi: #26305e; --plate-lo: #0d1028;
   --hover: 79, 127, 255;
+  --toast-bg: rgba(10, 12, 28, .98);
 }
 :root[data-faction="horde"] {
   --night: #0d0605;
@@ -57,6 +58,7 @@
   --ring: #62403a; --well: #1c0b09; --field: #230e0b; --input: #170807;
   --plate-hi: #5e2b24; --plate-lo: #290f0c;
   --hover: 255, 110, 79;
+  --toast-bg: rgba(24, 9, 7, .98);
 }
 * { box-sizing: border-box; }
 img { max-width: 100%; } /* same default the artifact viewer adds, so local tests match */
@@ -362,12 +364,12 @@ body { display: flex; flex-direction: column; }
 .ragbtn { margin-top: 8px; }
 .toasts { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 50;
   display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
-.toast { background: var(--panel-hi); border: 1px solid var(--gold-dk); color: var(--ink); padding: 9px 16px; border-radius: 6px;
+.toast { background: var(--toast-bg); border: 1px solid var(--gold-dk); color: var(--ink); padding: 9px 16px; border-radius: 6px;
   box-shadow: 0 10px 30px #000a; font-size: 14px; animation: toast-in .25s ease-out; transition: opacity .4s, transform .4s; }
-.toast.sent { border-color: var(--skill-hi); }
+.toast.sent { border-color: #e0884a; box-shadow: 0 0 12px #e0884a40, 0 10px 30px #000a; }   /* copper: your item going to someone else */
 .toast.sent, .toast.got { text-align: center; min-width: 230px; padding-top: 7px; }
 .toast-h { font-family: var(--f-title); font-weight: 700; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); margin-bottom: 3px; }
-.toast.sent .toast-h { color: var(--skill-hi); }
+.toast.sent .toast-h { color: #f09a5a; }
 .toast-why { font-weight: 700; margin-bottom: 1px; }
 .toast-fx { margin-top: 3px; padding-top: 4px; border-top: 1px solid var(--steel-dk); color: #8dff8d; font-weight: 600; }
 .toast-fx .coins { vertical-align: -2px; }
