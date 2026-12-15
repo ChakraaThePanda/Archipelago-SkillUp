@@ -49,7 +49,7 @@ const BUFF_GROUP = Object.fromEntries([...ELIXIRS.map(k => [k, "elixir"]), ...FO
 const CLEANSE = "Cleansing potion";
 const title = kind => kind.replace(/\b[a-z]/g, c => c.toUpperCase());   // a kind as a label: "Gathering XP food" -> "Gathering XP Food"
 const hasCleanse = () => GD.recipes.some(r => r.role === CLEANSE);   // not in rooms from before First Aid
-const SUPPLY_KINDS = [...BUFF_ROLES, "Healing", CLEANSE, "Fire protection", "Fire food"];
+const SUPPLY_KINDS = [...BUFF_ROLES, "Healing", "Bandage", CLEANSE, "Fire protection", "Fire food"];
 const STRONG = { Sword: "Steady against every creature. Cheap to make.",
   ...Object.fromEntries(Object.entries(GD.traits).map(([t, v]) => [v.weapon, `Strong against ${t} creatures, weak against other traits.`])) };
 const thingsOf = (k, rank) => P[k].kind === "combat" ? GD.mobs.filter(m => m.rank === rank)
@@ -258,7 +258,7 @@ const sellValue = name => baseValue(name) * (1 + S.sellBonus);
 // crafted items (crafted: true) are sold when you're back, like any craft made offline.
 // spare gear (kept to disenchant) has its own small cap per item
 const gearCap = () => BAL.enchanting.gear_cap + BAL.enchanting.gear_per_bag * S.bags;   // each Tailoring bag adds a few
-const capOf = name => gearKind(BY_NAME[name]?.role) ? gearCap() : BANDAGES.includes(BY_NAME[name]?.role) ? BAL.buffs.keep : bagCap();   // bandages: kept like potions
+const capOf = name => gearKind(BY_NAME[name]?.role) ? gearCap() : bagCap();
 function store(name, qty, offline, crafted = false) {
   const kept = Math.min(qty, Math.max(0, capOf(name) - (S.stock[name] || 0)));
   S.stock[name] = (S.stock[name] || 0) + kept;
@@ -289,7 +289,7 @@ const drinkAt = time => { const his = Math.max(1, Math.round(time / 1.5)), kill 
 const healOf = name => { const e = BY_NAME[name];
   return e.role === "Healing" ? BAL.first_aid.potion_hp[e.rank][e.slot === 3 ? 1 : 0] : BAL.first_aid.bandage_hp[e.rank][e.role === "Bandage" ? 0 : 1]; };
 const bestOf = names => names.sort((a, b) => healOf(b) - healOf(a))[0];
-const bestBandage = () => bestOf(GD.recipes.filter(r => BANDAGES.includes(r.role) && (S.stock[r.name] || 0) >= 1).map(r => r.name));
+const bestBandage = () => bestOf([...(S.supplies.Bandage || [])]);
 const bestPotion = () => bestOf([...(S.supplies.Healing || [])]);
 // your chance to die in a fight with what's in your bags
 const fightRisk = m => { const b = bestBandage(), p = bestPotion();
@@ -305,17 +305,19 @@ function rollFight(m) {
 function fateFor(m) { // this fight's outcome, rolled once when it starts: the bandage is used then
   if (S.fightFate?.mob !== m.name) {
     S.fightFate = { ...rollFight(m), mob: m.name, paid: true };
-    if (S.fightFate.bandage) S.stock[S.fightFate.bandage]--;
+    if (S.fightFate.bandage) useSupply("Bandage", S.fightFate.bandage);
   }
   return S.fightFate;
 }
+// takes that one out of a supply kind; false if it's not there
+const useSupply = (kind, name) => { const list = S.supplies[kind] || [], i = list.indexOf(name);
+  if (i >= 0) list.splice(i, 1); return i >= 0; };
 function takeFate(m) { const f = fateFor(m); S.fightFate = null; return f; }
 // the Healing Potion this fight counts on, drunk now; if it's gone (sold meanwhile), the fight is lost
 function drinkPotion(fate) {
   if (!fate.potion || fate.drank) return;
   fate.drank = true;
-  const list = S.supplies.Healing || [], i = typeof fate.potion === "string" ? list.indexOf(fate.potion) : -1;
-  if (i >= 0) list.splice(i, 1); else if (fate.potion !== true || !takeSupply("Healing")) fate.dies = true;   // older saves: potion: true
+  if (!(fate.potion === true ? takeSupply("Healing") : useSupply("Healing", fate.potion))) fate.dies = true;   // older saves: potion: true
 }
 // What the bars show at time t of a fight lasting `time`: you hit about once a second, it hits back
 // about every 1.5 s. Losing: you reach 0 while it keeps about 40%. Winning: it reaches 0, you keep some.
@@ -338,7 +340,7 @@ function fightBars(m, time, t, fate = {}) {
 }
 const fateHeal = f => [f.bandage, f.potion].reduce((t, n) => t + (typeof n === "string" ? healOf(n) : 0), 0);
 function finishFight(m, offline, forced = false, fate = takeFate(m)) {
-  if (fate.bandage && !fate.paid && S.stock[fate.bandage] >= 1) S.stock[fate.bandage]--;   // older saves: used at the end
+  if (fate.bandage && !fate.paid) useSupply("Bandage", fate.bandage);   // older saves: used at the end
   drinkPotion(fate);
   if (fate.potion && !fate.dies) S.potionSaves++;
   if (fate.dies) {
@@ -416,12 +418,11 @@ function keepOrSell(r, offline) { // a crafted item is equipped, kept (supply, b
   if (TOOL_FOR[role] && wear(S.tools, TOOL_FOR[role], (a, b) => BY_NAME[a].rank > BY_NAME[b].rank)) return;
   if (gearKind(role) && !r.legendary) return void spare(r.name);
   if (role === "Bag" && firstTime) return void S.bags++;
-  if (BANDAGES.includes(role)) return void store(r.name, 1, offline, true);
   if (ENCHANTS.includes(role)) {   // enchanting someone else's gear when yours already has it: sold
     if ((S.enchants[role] ?? -1) < r.rank) return void (S.enchants[role] = r.rank);
     return sellItem(r.name, offline);
   }
-  const kind = r.legendary ? (r.slot === "Potion" ? "Fire protection" : r.slot === "Food" ? "Fire food" : null) : role;
+  const kind = BANDAGES.includes(role) ? "Bandage" : r.legendary ? (r.slot === "Potion" ? "Fire protection" : r.slot === "Food" ? "Fire food" : null) : role;
   if (kind && SUPPLY_KINDS.includes(kind)) {
     // only your best rank of each kind is kept: anything lower is sold
     const list = S.supplies[kind] ||= [];
@@ -521,8 +522,8 @@ function finishRagnaros(offline) {
   const won = !ragFate(S.field).dies;
   takeSupply("Fire protection"); takeSupply("Fire food");
   const { bandage, potion } = ragnarosOdds();
-  if (bandage) S.stock[bandage]--;
-  if (potion) { const list = S.supplies.Healing; list.splice(list.indexOf(potion), 1); }
+  if (bandage) useSupply("Bandage", bandage);
+  if (potion) useSupply("Healing", potion);
   S.field = null;
   if (won) { S.ragnarosWon = true; toast("Ragnaros is defeated!"); checkGoal(); }
   else { die("was defeated by Ragnaros", offline); toast("Ragnaros won this time. Try again when you're ready."); }
@@ -835,7 +836,7 @@ function buy(k, kind) {
 }
 function sell(name) { const n = Math.floor(S.stock[name] || 0); S.gold += n * sellValue(name); S.stock[name] = (S.stock[name] || 0) - n; }
 function sellAll(name) { sell(name); render(); }
-function sellEverything() { GD.materials.filter(m => S.stock[m.name] >= 1).forEach(m => sell(m.name)); render(); }   // bandages and spare gear stay
+function sellEverything() { GD.materials.filter(m => S.stock[m.name] >= 1).forEach(m => sell(m.name)); render(); }   // spare gear stays
 
 // ============================================================================================
 // Saving: a copy in this browser + the Archipelago server's data storage (any device can resume)
@@ -874,7 +875,7 @@ function normalize(saved) { // fills in anything an older save doesn't have
   // kinds were renamed and reshuffled: each item goes back to its own kind; ones that no longer exist are sold
   const supplies = s.supplies; s.supplies = {};
   for (const [kind, list] of Object.entries(supplies)) for (const n of list) {
-    const e = BY_NAME[n], now = e?.legendary ? kind : e?.role;
+    const e = BY_NAME[n], now = e?.legendary ? kind : BANDAGES.includes(e?.role) ? "Bandage" : e?.role;
     if (SUPPLY_KINDS.includes(now)) (s.supplies[now] ||= []).push(n); else if (e) s.gold += baseValue(n) * (1 + s.sellBonus);
   }
   for (const k of ["field", "work"]) if (s[k] && s[k].kind !== "mob" && s[k].kind !== "ragnaros" && !BY_NAME[s[k].name]) s[k] = null;   // removed items
@@ -891,8 +892,9 @@ function normalize(saved) { // fills in anything an older save doesn't have
     const best = GD.recipes.filter(r => r.role === slot && s.crafted.includes(r.name)).sort((a, b) => b.rank - a.rank)[0];
     if (best) s.armor[slot] = best.name; else delete s.armor[slot];
   }
-  for (const r of GD.recipes.filter(r => BANDAGES.includes(r.role) && s.stock[r.name] > BAL.buffs.keep)) {   // older saves: bandages over the cap sell
-    s.gold += Math.floor(s.stock[r.name] - BAL.buffs.keep) * baseValue(r.name) * (1 + s.sellBonus); s.stock[r.name] = BAL.buffs.keep;
+  for (const r of GD.recipes.filter(r => BANDAGES.includes(r.role) && r.name in s.stock)) {   // older saves: bandages were in the bags
+    const n = Math.min(BAL.buffs.keep, Math.floor(s.stock[r.name]));
+    (s.supplies.Bandage ||= []).push(...Array(n).fill(r.name)); delete s.stock[r.name];
   }
   for (const list of Object.values(s.supplies)) {   // older saves: only the best rank of each supply is kept, the rest sold
     const best = Math.max(-1, ...list.map(tier));
@@ -1688,8 +1690,8 @@ function bagsHtml() {
   const total = GD.materials.reduce((t, e) => t + have(e.name) * sellValue(e.name), 0);
   if (bagTab === null) bagTab = Math.max(0, ...all.map(e => e.rank));
   const head = `<div class="dhead"><img class="icon lg" src="${ic(bagIconName())}" alt="">
-      <div><h3 class="title">Bags</h3><div class="rk">Up to ${bagCap()} of each, ${BAL.buffs.keep} of each bandage, spare gear ${gearCap()}. Extras sell while you play.</div></div>
-      ${total ? `<button class="wbtn" data-sellall="1" style="margin-left:auto" title="Sell Materials: Sells every material. Bandages and spare gear stay.">Sell Materials · <span class="coins">${coins(total, true)}</span></button>` : ""}</div>`;
+      <div><h3 class="title">Bags</h3><div class="rk">Up to ${bagCap()} of each, spare gear ${gearCap()}. Extras sell while you play.</div></div>
+      ${total ? `<button class="wbtn" data-sellall="1" style="margin-left:auto" title="Sell Materials: Sells every material. Spare gear stays.">Sell Materials · <span class="coins">${coins(total, true)}</span></button>` : ""}</div>`;
   const tabs = `<div class="rtabs" role="tablist">${RANKS.map((r, i) =>
     `<button class="${i === bagTab ? "on" : ""}" data-bt="${i}"><span>${r.name}</span><small>${r.start}-${r.cap}</small></button>`).join("")}</div>`;
   const r = bagTab, mats = k => GD.materials.filter(m => m.profession === k && m.rank === r);
@@ -1705,7 +1707,6 @@ function bagsHtml() {
     + GATHER.filter(inRoom).map(k => section(P[k].name, P[k].icon, mats(k))).join("")
     + section("Cloth", P.combat.icon, mats("combat"))
     + (inRoom("enchanting") ? section("Enchanting", P.enchanting.icon, mats("enchanting")) : "")
-    + (inRoom("first_aid") ? section("Bandages", P.first_aid.icon, crafted(e => BANDAGES.includes(e.role))) : "")
     + (spares ? Object.entries(GEAR_KINDS).map(([g, label]) => section(`Spare ${label}`, "", crafted(e => gearKind(e.role) === g))).join("") : "")
     + `</div>`;
 }
@@ -1801,11 +1802,6 @@ function renderPane() {
     // the fire ones last once you have some. The icon is the one running
     // or used next, the timer shows while its buff runs, and the pips under it count how many you have left.
     const kindIcon = kind => GD.recipes.find(r => r.role === kind)?.icon;
-    // the best bandage, with its stock like the potions (up to 5 of each kind; the best is used first)
-    const bandage = bestBandage(), n = bandage ? Math.floor(S.stock[bandage]) : 0, keep = BAL.buffs.keep;
-    const bandageBox = (bandage ? eqBox(bandage, "", "", `Bandages: ${n} / ${keep} of your best in stock, used first`)
-      : `<div class="eq empty" title="Bandages: none in your bags. Make them with First Aid."><img src="${ic(kindIcon("Bandage"))}" alt="No bandages" style="filter:grayscale(1)"></div>`)
-      + `<div class="stock" role="img" aria-label="${n} of ${keep} left">${"<i></i>".repeat(n)}${"<i class=\"off\"></i>".repeat(keep - n)}</div>`;
     const enchantBox = kind => { const r = GD.recipes.find(x => x.role === kind && x.rank === S.enchants[kind]);
       return r ? eqBox(r.name, "") : `<div class="eq empty" title="${title(kind)}: none yet. Cast one with Enchanting."><img src="${ic(kindIcon(kind))}" alt="No ${kind.toLowerCase()}" style="filter:grayscale(1)"></div>`; };
     // the elixir and the food you picked glow, with the timer of the one running; click another to switch.
@@ -1839,7 +1835,7 @@ function renderPane() {
       <div class="irow">${GATHER.slice().sort().map(k => S.tools[k] ? eqBox(S.tools[k], "MainHand") : `<div class="eq empty" title="${P[k].name} tool: craft one with Engineering"><img src="${ic(P[k].icon)}" alt="" style="filter:grayscale(1)"></div>`).join("")}</div>
       ${supplyRow("Potions", hasCleanse() ? [...ELIXIRS, CLEANSE] : ELIXIRS)}
       ${supplyRow("Food", FOODS)}
-      <div class="subh">${inRoom("first_aid") ? "First Aid" : "Healing"}</div><div class="irow">${supplySlot("Healing")}${inRoom("first_aid") ? `<div class="sup">${bandageBox}</div>` : ""}</div>
+      <div class="subh">${inRoom("first_aid") ? "First Aid" : "Healing"}</div><div class="irow">${supplySlot("Healing")}${inRoom("first_aid") ? supplySlot("Bandage") : ""}</div>
       ${inRoom("enchanting") ? `<div class="subh">Enchants</div><div class="irow">${ENCHANTS.map(enchantBox).join("")}</div>` : ""}
       ${moltenCore && slotData.goal !== "master_professions" ? `<div class="subh">Fire Resistance Set</div><div class="irow">${FR_PIECES.map(f => S.crafted.includes(f.name) ? eqBox(f.name, f.slot) : frMissing(f)).join("")}
         ${FR_SUPPLIES.map(([kind, f]) => (S.supplies[kind] || []).length ? supplySlot(kind) : frMissing(f)).join("")}</div>` : ""}`;
