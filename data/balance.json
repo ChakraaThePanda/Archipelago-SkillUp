@@ -159,7 +159,7 @@
   },
 
   "first_aid": {
-    "_about": "Healing. A bandage is applied as a risky fight starts (one whose death chance isn't 0) and heals over the fight: the fight counts that much more HP. A Healing Potion is drunk only when the fight would still kill you, and only if it saves you; otherwise it is kept. The best of each is used. Bandages stay in the bags like materials; potions are kept like the other potions.",
+    "_about": "Healing. A bandage is applied as a risky fight starts (one whose death chance isn't 0) and heals over the fight: the fight counts that much more HP. A Healing Potion is drunk when the fight would still kill you, as you're nearly dead; the fight goes on and you may still lose. The best of each is used. Bandages stay in the bags like materials; potions are kept like the other potions.",
     "bandage_hp": [[45, 80], [70, 120], [120, 200], [200, 330]],
     "_bandage_hp": "per rank: [Bandage, Heavy Bandage]",
     "potion_hp": [[80, 110], [120, 160], [200, 260], [330, 430]],

@@ -613,8 +613,8 @@ class Sim:
             t, xp, death, p = self.fight(e)
             if b:                                   # a bandage as the risky fight starts
                 self.stock[b["name"]] -= 1
-            if potion:                              # a potion when it saves you (on average)
-                self.potion_acc += self.death_chance(e, bandage) - self.death_chance(e, bandage + potion)
+            if potion:                              # a potion whenever you'd die without it (on average)
+                self.potion_acc += self.death_chance(e, bandage)
                 while self.potion_acc >= 1 and self.consumables["Healing"]:
                     self.potion_acc -= 1
                     self.consumables["Healing"].remove(max(self.consumables["Healing"]))

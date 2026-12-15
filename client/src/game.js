@@ -279,9 +279,13 @@ function finishField(offline) {
   first(k, e.name);
 }
 
-// How a fight ends (balance.json first_aid). A risky fight (death chance above 0) starts with your best
-// bandage, which heals over the fight: the fight counts its HP. If the fight would still kill you, your
-// best Healing Potion is drunk, but only if it saves you; otherwise it's kept.
+// How a fight ends (balance.json first_aid). A risky fight (death chance above 0) takes your best
+// bandage from the bags as it starts; it heals over the fight, so the fight counts its HP. If you'd
+// still die, your best Healing Potion is drunk just before the hit that would kill you (about 60% of
+// the way in), and the fight goes on: you may win, or still lose. Stopping a fight gives nothing back.
+// It hits about every 1.5 s; `kill` is the hit that would kill you, `t` when you drink.
+const drinkAt = time => { const his = Math.max(1, Math.round(time / 1.5)), kill = Math.max(1, Math.round(.6 * his));
+  return { kill, t: (kill - .25) * time / his }; };
 const healOf = name => { const e = BY_NAME[name];
   return e.role === "Healing" ? BAL.first_aid.potion_hp[e.rank][e.slot === 3 ? 1 : 0] : BAL.first_aid.bandage_hp[e.rank][e.role === "Bandage" ? 0 : 1]; };
 const bestOf = names => names.sort((a, b) => healOf(b) - healOf(a))[0];
@@ -296,32 +300,47 @@ function rollFight(m) {
   const bandage = bestBandage(), heal = bandage ? healOf(bandage) : 0;
   if (roll >= deathChance(m, hp + heal)) return { dies: false, bandage };
   const potion = bestPotion();
-  if (potion && roll >= deathChance(m, hp + heal + healOf(potion))) return { dies: false, bandage, potion };
-  return { dies: true, bandage };
+  return { dies: !potion || roll < deathChance(m, hp + heal + healOf(potion)), bandage, potion };
 }
-function fateFor(m) { // this fight's outcome, rolled once when it starts
-  if (S.fightFate?.mob !== m.name) S.fightFate = { ...rollFight(m), mob: m.name };
+function fateFor(m) { // this fight's outcome, rolled once when it starts: the bandage is used then
+  if (S.fightFate?.mob !== m.name) {
+    S.fightFate = { ...rollFight(m), mob: m.name, paid: true };
+    if (S.fightFate.bandage) S.stock[S.fightFate.bandage]--;
+  }
   return S.fightFate;
 }
 function takeFate(m) { const f = fateFor(m); S.fightFate = null; return f; }
+// the Healing Potion this fight counts on, drunk now; if it's gone (sold meanwhile), the fight is lost
+function drinkPotion(fate) {
+  if (!fate.potion || fate.drank) return;
+  fate.drank = true;
+  const list = S.supplies.Healing || [], i = typeof fate.potion === "string" ? list.indexOf(fate.potion) : -1;
+  if (i >= 0) list.splice(i, 1); else if (fate.potion !== true || !takeSupply("Healing")) fate.dies = true;   // older saves: potion: true
+}
 // What the bars show at time t of a fight lasting `time`: you hit about once a second, it hits back
 // about every 1.5 s. Losing: you reach 0 while it keeps about 40%. Winning: it reaches 0, you keep some.
-function fightBars(m, time, t, dies, heal = 0) {
-  const foeMax = Math.round(needDps(m) * mobBase(m)), youMax = Math.round(maxHp());
+// With a Healing Potion you drink it just before the killing blow, and the fight goes on.
+function fightBars(m, time, t, fate = {}) {
+  const foeMax = Math.round(needDps(m) * mobBase(m)), youMax = Math.round(maxHp()), dies = !!fate.dies;
   const mine = Math.max(2, Math.round(time)), his = Math.max(1, Math.round(time / 1.5));
   const myHits = Math.min(mine, Math.floor(t / (time / mine) + 1e-9)), hisHits = Math.min(his, Math.floor(t / (time / his) + 1e-9));
-  const dmg = dies ? youMax : Math.min(youMax * .9, Math.max(0, mobDamage(m) - heal));
-  return { foe: Math.round(foeMax * (1 - (dies ? .6 : 1) * myHits / mine)), foeMax,
-    you: Math.max(dies ? 0 : 1, Math.round(youMax - dmg * hisHits / his)), youMax };
+  const foe = Math.round(foeMax * (1 - (dies ? .6 : 1) * myHits / mine)), f = hisHits / his;
+  const left = Math.max(1, youMax + fateHeal(fate) - mobDamage(m));   // what a win leaves you
+  let you;
+  if (!fate.potion) you = youMax - (dies ? youMax : Math.min(youMax * .9, Math.max(0, mobDamage(m) - fateHeal(fate)))) * f;
+  else {   // each hit takes you closer to 0; the potion goes down just before the one that would kill you
+    const { kill, t: drink } = drinkAt(time), hit = youMax / kill;
+    if (t < drink) you = youMax - hit * Math.min(hisHits, kill - 1);
+    else { const back = Math.min(youMax, hit + (typeof fate.potion === "string" ? healOf(fate.potion) : youMax * .5)),
+        end = dies ? 0 : Math.min(back, left);
+      you = back - (back - end) * clamp((hisHits - kill + 1) / (his - kill + 1), 0, 1); } }
+  return { foe, foeMax, you: Math.max(dies ? 0 : 1, Math.round(you)), youMax };
 }
-const fateHeal = f => [f.bandage, f.potion].reduce((t, n) => t + (typeof n === "string" ? healOf(n) : 0), 0);   // older saves: potion: true
+const fateHeal = f => [f.bandage, f.potion].reduce((t, n) => t + (typeof n === "string" ? healOf(n) : 0), 0);
 function finishFight(m, offline, forced = false, fate = takeFate(m)) {
-  // the bandage or potion this fight counted on is gone (sold meanwhile): decided again with what's left
-  if ((fate.bandage && !(S.stock[fate.bandage] >= 1)) || (typeof fate.potion === "string" && !(S.supplies.Healing || []).includes(fate.potion))) fate = rollFight(m);
-  if (fate.bandage && S.stock[fate.bandage] >= 1) S.stock[fate.bandage]--;
-  if (typeof fate.potion === "string") S.potionSaves++;
-  if (fate.potion) { const list = S.supplies.Healing || [], i = list.indexOf(fate.potion);
-    if (i >= 0) list.splice(i, 1); else if (fate.potion === true) takeSupply("Healing"); }   // older saves: true
+  if (fate.bandage && !fate.paid && S.stock[fate.bandage] >= 1) S.stock[fate.bandage]--;   // older saves: used at the end
+  drinkPotion(fate);
+  if (fate.potion && !fate.dies) S.potionSaves++;
   if (fate.dies) {
     die(`was defeated by ${m.name}`, offline);
     if (!forced && ++S.deathStreak >= 3) easierMob(m, offline);
@@ -519,7 +538,9 @@ function advance(dt, offline) {
     if (S.ambush > 0 && !S.ambushing && !S.field && learned("combat")) startAmbush(offline);   // nothing running: it hits now
     const fa = S.clock < S.corpseUntil ? null : actionOf("field"), wa = actionOf("work");
     const workStuck = wa && missing(wa.entry);
-    const tf = fa ? Math.max(0, fa.time - S.fieldT) : Infinity;
+    const fate = fa?.kind === "mob" && fateFor(fa.entry);   // a fight's bandage is used as it starts
+    const drinkIn = fate?.potion && !fate.drank ? Math.max(0, drinkAt(fa.time).t - S.fieldT) : Infinity;
+    const tf = fa ? Math.min(Math.max(0, fa.time - S.fieldT), drinkIn) : Infinity;
     const tw = wa && !workStuck ? Math.max(0, wa.time - S.workT) : Infinity;
     const corpse = S.clock < S.corpseUntil ? S.corpseUntil - S.clock : Infinity;
     const step = Math.min(dt, tf, tw, corpse, 60);
@@ -527,13 +548,14 @@ function advance(dt, offline) {
     if (fa) S.fieldT += step;
     if (wa && !workStuck) S.workT += step;
     S.rested = Math.max(0, S.rested - step);   // a timer: runs out whether or not anything is running
+    if (fate?.potion && S.fieldT >= drinkAt(fa.time).t - 1e-9) drinkPotion(fate);   // the killing blow is next: the Healing Potion
     if (fa && S.fieldT >= fa.time - 1e-9) {
       S.fieldT = 0;
       if (fa.ambush) {
         S.ambushing = null; S.ambush--;
-        const deaths = S.deaths, fate = takeFate(fa.entry);
-        finishFight(fa.entry, offline, true, fate);
-        if (!offline && ambushView) { ambushView.result = S.deaths > deaths ? "lost" : "won"; ambushView.hp = maxHp(); ambushView.heal = fateHeal(fate); renderAmbush();
+        const deaths = S.deaths, ended = takeFate(fa.entry);
+        finishFight(fa.entry, offline, true, ended);
+        if (!offline && ambushView) { ambushView.result = S.deaths > deaths ? "lost" : "won"; ambushView.fate = ended; renderAmbush();
           setTimeout(() => { if (ambushView?.result) { ambushView = null; renderAmbush(); } }, 6000); }
       }
       else finishField(offline);
@@ -1277,7 +1299,7 @@ function itemTip(name, note) {
   else if (WEAPONS.includes(role)) { row("Main Hand", role); line(STRONG[role], "tt-green"); weaponRows(e, role, L); }
   else if (TOOL_FOR[role]) line(`Equip: Increases your ${P[TOOL_FOR[role]].name} speed by ${Math.round((e.rank + 1) * BAL.tools.step * 100)}%.`, "tt-green");
   else if (role === "Bag") line("Crafting your first one raises how much of each material you can hold.", "tt-green");
-  else if (role === "Healing") { line(`Use: Restores ${healOf(name)} health when a fight would kill you, if that saves you.`, "tt-green");
+  else if (role === "Healing") { line(`Use: Restores ${healOf(name)} health just before a blow would kill you in a fight. You may still lose.`, "tt-green");
     if (S.potionSaves) line(`Healing Potions have saved you ${S.potionSaves} time${S.potionSaves > 1 ? "s" : ""}.`, "tt-mute"); }
   else if (BANDAGES.includes(role)) line(`Use: Heals ${healOf(name)} health over a risky fight. Used as one starts.`, "tt-green");
   else if (role === "Crafting elixir") { line(`Use: Each craft has a ${buffPct(role, e.rank)}% chance to make one more for free, skill included, for ${BAL.buffs.minutes} min.`, "tt-green");
@@ -1559,9 +1581,8 @@ function renderAmbush() {
   const m = MOB[ambushView.name], a = S.ambushing === m.name ? actionOf("field") : null;
   const progress = ambushView.result ? 1 : a ? Math.min(1, S.fieldT / a.time) : 0;
   const foeMax = Math.round(needDps(m) * mobBase(m)), you = maxHp();
-  const dies = ambushView.result ? ambushView.result === "lost" : !!(S.fightFate?.mob === m.name && S.fightFate.dies);
-  const heal = ambushView.result ? ambushView.heal || 0 : S.fightFate?.mob === m.name ? fateHeal(S.fightFate) : 0;
-  const time = a ? a.time : 1, fb = fightBars(m, time, progress * time, dies, heal), foe = fb.foe, yours = fb.you;
+  const fate = ambushView.result ? ambushView.fate || { dies: ambushView.result === "lost" } : S.fightFate?.mob === m.name ? S.fightFate : {};
+  const time = a ? a.time : 1, fb = fightBars(m, time, progress * time, fate), foe = fb.foe, yours = fb.you;
   if (!ov) {
     ov = document.createElement("div"); ov.id = "ambush"; ov.className = "ambush-ov";
     ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Ambush");
@@ -1651,7 +1672,7 @@ function paintBars() {
   if (!fight || !a || (a.kind !== "mob" && a.kind !== "ragnaros")) return;
   const t = Math.min(a.time, S.fieldT + since);
   const fate = a.kind === "mob" && fateFor(a.entry);
-  const fb = a.kind === "ragnaros" ? ragBars(t) : fightBars(a.entry, a.time, t, fate.dies, fateHeal(fate));
+  const fb = a.kind === "ragnaros" ? ragBars(t) : fightBars(a.entry, a.time, t, fate);
   const [foeBar, youBar] = fight.querySelectorAll(".sbar");
   foeBar.firstElementChild.style.width = pct(fb.foe / fb.foeMax);
   foeBar.querySelector("span > span:last-child").textContent = `${fb.foe.toLocaleString("en-US")} / ${fb.foeMax.toLocaleString("en-US")}`;
@@ -1819,7 +1840,7 @@ function renderPane() {
       ${supplyRow("Potions", hasCleanse() ? [...ELIXIRS, CLEANSE] : ELIXIRS)}
       ${supplyRow("Food", FOODS)}
       <div class="subh">${inRoom("first_aid") ? "First Aid" : "Healing"}</div><div class="irow">${supplySlot("Healing")}${inRoom("first_aid") ? `<div class="sup">${bandageBox}</div>` : ""}</div>
-      ${learned("enchanting") || Object.keys(S.enchants).length ? `<div class="subh">Enchants</div><div class="irow">${ENCHANTS.map(enchantBox).join("")}</div>` : ""}
+      ${inRoom("enchanting") ? `<div class="subh">Enchants</div><div class="irow">${ENCHANTS.map(enchantBox).join("")}</div>` : ""}
       ${moltenCore && slotData.goal !== "master_professions" ? `<div class="subh">Fire Resistance Set</div><div class="irow">${FR_PIECES.map(f => S.crafted.includes(f.name) ? eqBox(f.name, f.slot) : frMissing(f)).join("")}
         ${FR_SUPPLIES.map(([kind, f]) => (S.supplies[kind] || []).length ? supplySlot(kind) : frMissing(f)).join("")}</div>` : ""}`;
   } else if (rtab === "shop") {
