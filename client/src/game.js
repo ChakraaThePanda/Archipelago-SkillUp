@@ -1274,7 +1274,7 @@ function slotHtml(slot) {
     ? `<div class="fight" data-fight="1"><div class="sbar foe"><i></i><span><span>${esc(e.name)}</span><span></span></span></div>
        <div class="sbar you"><i></i><span><span>You</span><span></span></span></div></div>`
     : `<div class="cast ${slot === "work" ? "green" : ""}" data-cast="${slot}"><i></i><span></span></div>`;
-  return `<div class="slot ${a.ambush ? "ambushed" : ""}"><img class="icon lg" src="${img}" alt=""><div><div class="k">${label} · ${P[k].name}</div>
+  return `<div class="slot ${a.ambush ? "ambushed" : ""}" data-go="${esc(e.name)}"><img class="icon lg" src="${img}" alt=""><div><div class="k">${label} · ${P[k].name}</div>
     <div class="what q${e.quality || 1}">${esc(e.name)}</div><div class="sub">${status}</div></div>${bars}</div>`;
 }
 // ---- tooltips, styled like the game's ------------------------------------------------------------
@@ -1929,9 +1929,9 @@ document.addEventListener("click", ev => {
     dirty = true; render(); return;
   }
 });
-// Clicking a reagent or a bag item opens the page it comes from: its profession, at its rank
+// Clicking a reagent, a bag item or what you're doing opens the page it comes from: its profession, at its rank
 function goTo(name) {
-  const e = BY_NAME[name], k = e?.profession;
+  const m = MOB[name], e = m || BY_NAME[name], k = m ? "combat" : e?.profession;
   if (!k || !learned(k)) return;
   bagsOpen = false; selected = k; tab = e.rank; showView("main"); render();
 }
