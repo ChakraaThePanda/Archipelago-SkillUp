@@ -30,9 +30,9 @@
   },
 
   "actions": {
-    "_about": "Base time (s) and XP of the k-th thing (slot 0-3) of rank r: time * rank_growth^r * (1 + slot_growth * k). XP per action = time * xp_per_second, so every action, gathering or crafting, pays the same XP per second before upgrades (the Field finishes first; that is accepted); upgrades make it faster.",
+    "_about": "Base time (s) and XP of the k-th thing (slot 0-3) of rank r: time * rank_growth^r * (1 + slot_growth * k). XP per action = time * xp_per_second, so every action, gathering or crafting, pays the same XP per second before upgrades (gathering finishes first; that is accepted); upgrades make it faster.",
     "gather_time": 1.6,
-    "_gather_time": "shorter than craft_time so the Field keeps the Workshop supplied; XP per second is the same either way",
+    "_gather_time": "shorter than craft_time so gathering keeps crafting supplied; XP per second is the same either way",
     "craft_time": 3.0,
     "combat_time": 3.0,
     "rank_growth": 1.7,

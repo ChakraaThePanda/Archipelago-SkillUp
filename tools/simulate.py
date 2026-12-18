@@ -9,12 +9,13 @@ Usage:
     python tools/simulate.py --speed Sync
     python tools/simulate.py --write          # full report of every test -> docs/BALANCE.md
 
-How the simulated player plays (Field and Workshop run at the same time):
-- Workshop: works on the lowest-level crafting profession that has something useful to
+How the simulated player plays (gathering or combat, and crafting, run at the same time):
+- Crafting: works on the lowest-level crafting profession that has something useful to
   craft, picking the recipe with the best XP per second. If it lacks materials, it asks the
-  Field for them.
-- Field: first gathers whatever the Workshop is waiting on; otherwise levels the
-  lowest-level Field profession (4 gathering + Combat), picking the best XP per second.
+  gathering slot for them.
+- Gathering: first gathers whatever crafting is waiting on, then disenchants gear for
+  Enchanting (crafting hands it over and keeps going); otherwise levels the
+  lowest-level gathering profession or Combat, picking the best XP per second.
 - Spends gold right away on the cheapest trainer upgrade (speed or XP), while playing.
 - Equips the best gear, swaps weapons for mob traits, uses potions and food automatically,
   keeps a few of each and sells everything else. Never gambles on red.
@@ -44,7 +45,7 @@ BAL = json.loads((ROOT / "data" / "balance.json").read_text(encoding="utf-8"))
 
 RANK_CAPS = [r["cap"] for r in DATA["ranks"]]
 PROFS = {p["key"]: p for p in DATA["professions"]}
-FIELD = [k for k, p in PROFS.items() if p["kind"] in ("gathering", "combat")]
+GATHER_COMBAT = [k for k, p in PROFS.items() if p["kind"] in ("gathering", "combat")]
 GATHER = [k for k, p in PROFS.items() if p["kind"] == "gathering"]
 CRAFT = [k for k, p in PROFS.items() if p["kind"] == "crafting"]
 START = ["mining", "blacksmithing", "combat"]
@@ -138,7 +139,7 @@ class Sim:
         self.t = 0.0
         self.attention = attention if attention in RAMPS else attention * 60 if attention else None
         self.next_check = 0.0
-        self.decide = {"field": True, "work": True}
+        self.decide = {"gathering": True, "crafting": True}
         self.points = 0                     # skill points gained so far, every profession
         self.trinket_at, self.trinket_acc, self.trinket_bonus = trinket_at, 0.0, 0
         self.level = {k: 1 for k in PROFS}
@@ -178,14 +179,15 @@ class Sim:
         self.thunderfury = False
         self.need = None
         self.milestones = {k: {} for k in PROFS}
-        self.idle_workshop = self.field_feeding = self.deaths = 0.0
+        self.idle_crafting = self.gather_feeding = self.deaths = 0.0
         self.waiting_ranks = 0.0
         self.mat_by_name = {m["name"]: m for m in DATA["materials"]}
         self.ragnaros_ready = self.fr_finished = None
-        self.last_field = self.last_recipe = None
+        self.last_gather = self.last_recipe = None
+        self.de_need = None                         # (rank, kind) of gear the gathering slot should disenchant
         self.offline = False
         self.was_idle = False
-        self.idle_spans = {"field": [], "work": []}   # [start, end] of each stretch a slot sat idle
+        self.idle_spans = {"gathering": [], "crafting": []}   # [start, end] of each stretch a slot sat idle
         self.offline_mode = offline_mode or BAL["offline"]["mode"]
         self.unsold_crafts = 0.0
         self.sell_value = {e["name"]: max(self.gold_cfg["min_sell"], e["sell"] * self.gold_cfg["sell_mult"])
@@ -213,11 +215,11 @@ class Sim:
     def xp_needed(self, level):
         return self.xpb["base"] * (1 + level / self.xpb["per_level"])
 
-    def add_xp(self, prof, amount, field: bool):
+    def add_xp(self, prof, amount, gather: bool):
         if not self.open(prof):
             return
         amount *= self.game_speed * (1 + self.xp_up[prof] * self.gold_cfg["xp_step"])
-        amount *= (1 + self.buff_value("Combat XP food" if prof == "combat" else "Gathering XP food" if field else "Crafting XP food")
+        amount *= (1 + self.buff_value("Combat XP food" if prof == "combat" else "Gathering XP food" if gather else "Crafting XP food")
                    + self.buff_value("Feast"))
         if self.rested > 0:
             amount *= 2
@@ -261,10 +263,10 @@ class Sim:
             self.receive(item, {**BAL["pool"]["useful"], **BAL["pool"]["filler"]}[item])
 
     def open_check(self, prof):
-        """A Field action for an open check in this profession that can be done right now, if any."""
+        """A gathering or combat action for an open check in this profession that can be done right now, if any."""
         if not self.solo:
             return None
-        for o in self.field_options(prof, checks=True):
+        for o in self.gather_options(prof, checks=True):
             e = o[2]
             if (prof, e["name"]) not in self.checked and (o[1] == "mob" or e.get("slot") is not None):
                 return o
@@ -312,14 +314,14 @@ class Sim:
                 self.buff[role] = (self.t + self.buff_cfg["minutes"] * 60, rank)
 
     def choose_buff(self, group):
-        """When the player looks: the elixir and the food that fit what the Field is doing (the
-        Crafting elixir while the Field waits on nothing), the Feast when it beats one food; only
+        """When the player looks: the elixir and the food that fit what the gathering slot is doing (the
+        Crafting elixir while the gathering slot waits on nothing), the Feast when it beats one food; only
         kinds in the bags (or paused)."""
-        field = self.last_field[1] if self.last_field else None
+        doing = self.last_gather[1] if self.last_gather else None
         if group == "elixir":
-            want = ["Damage elixir" if field == "mob" else "Gathering elixir", "Crafting elixir"]
+            want = ["Damage elixir" if doing == "mob" else "Gathering elixir", "Crafting elixir"]
         else:
-            own = "Combat XP food" if field == "mob" else "Gathering XP food"
+            own = "Combat XP food" if doing == "mob" else "Gathering XP food"
             fx = self.buff_cfg["effects"]
             want = ["Feast", own, "Crafting XP food"] if 2 * fx["Feast"] > fx[own] else [own, "Feast", "Crafting XP food"]
         role = next((k for k in want if self.consumables[k] or k in self.paused or (k in self.buff and self.buff[k][0] > self.t)), None)
@@ -470,8 +472,8 @@ class Sim:
         taken = self.mob_damage(mob) / (self.max_hp() + extra_hp)
         return min(1.0, max(0.0, (taken - c["death_start"]) / c["death_span"]))
 
-    # ---- the Field -----------------------------------------------------------------------
-    def field_options(self, prof, checks=False):
+    # ---- gathering and combat ------------------------------------------------------------
+    def gather_options(self, prof, checks=False):
         out = []
         if self.ranks[prof] == 0:
             return out
@@ -509,7 +511,7 @@ class Sim:
         """Seconds up to `until` (default: the goal) with at least one slot doing something: time
         with both slots idle (waiting for rank items, say) doesn't count."""
         until = self.goal_time or self.end if until is None else until
-        a, b, i, j, both = self.idle_spans["field"], self.idle_spans["work"], 0, 0, 0.0
+        a, b, i, j, both = self.idle_spans["gathering"], self.idle_spans["crafting"], 0, 0, 0.0
         while i < len(a) and j < len(b):
             lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1], until)
             both += max(0.0, hi - lo)
@@ -531,28 +533,33 @@ class Sim:
             return False
         return True
 
-    def do_field(self):
-        if self.on_autopilot("field"):
-            if not self.last_field:
+    def do_gathering(self):
+        if self.on_autopilot("gathering"):
+            if not self.last_gather or (self.last_gather[1] == "de" and not self.spare_gear(*self.last_gather[2])):
                 return self.idle()
-            return self.run_field(self.last_field)   # storage full: still gains skill, extras are lost
+            return self.run_gather(self.last_gather)   # storage full: still gains skill, extras are lost
         # A player who isn't watching every second gathers what levels their skills while crafting
         # still has materials in the bags, and stocks up for crafting once the bags run dry.
         if self.fr_need:                      # Fire Resistance materials come first
             dt = self.fetch(self.fr_need)
             if dt:
                 return dt
-        if self.need and (not self.attention or not self.focused([p for p in FIELD if self.open(p)])
+        if self.need and (not self.attention or not self.focused([p for p in GATHER_COMBAT if self.open(p)])
                           or self.sustainable_recipe(self.check_interval()) is None):
             dt = self.fetch(self.need)
             if dt:
                 return dt
-        todo = self.focused([p for p in FIELD if self.open(p)])
+        if self.de_need:                      # Enchanting waits on a disenchant: like gathering for it
+            rank, kind = self.de_need
+            self.de_need = None
+            if self.spare_gear(rank, kind):
+                return self.feed((0, "de", (rank, kind)))
+        todo = self.focused([p for p in GATHER_COMBAT if self.open(p)])
         if not todo:
-            for p in FIELD:                   # solo: nothing to level, so go find checks
+            for p in GATHER_COMBAT:           # solo: nothing to level, so go find checks
                 o = self.open_check(p)
                 if o:
-                    return self.grab_field(o)
+                    return self.grab_gather(o)
             if self.check_need:               # ...or fetch materials for a crafting check
                 dt = self.fetch(self.check_need)
                 if dt:
@@ -563,29 +570,29 @@ class Sim:
         if self.solo and len(todo) > 1:
             # solo: ranks only come from checks, so don't grind a profession that has stalled
             # (e.g. Combat dying without armor) while another one levels several times faster
-            best = {p: max((o[0] for o in self.field_options(p)), default=0) for p in todo}
+            best = {p: max((o[0] for o in self.gather_options(p)), default=0) for p in todo}
             if best[prof] < 0.25 * max(best.values()):
                 prof = min((p for p in todo if best[p] >= 0.25 * max(best.values())), key=lambda p: self.level[p])
         o = self.open_check(prof)             # solo: grab an open check on the way
         if o:
-            return self.grab_field(o)
-        opts = [o for o in self.field_options(prof) if o[0] > 0] or self.field_options(prof)
-        return self.run_field(max(opts, key=lambda o: (o[0], o[2]["slot"])))
+            return self.grab_gather(o)
+        opts = [o for o in self.gather_options(prof) if o[0] > 0] or self.gather_options(prof)
+        return self.run_gather(max(opts, key=lambda o: (o[0], o[2]["slot"])))
 
-    def grab_field(self, opt):
+    def grab_gather(self, opt):
         """A player who goes for a check switches back right after it (they're watching for it)."""
-        dt = self.run_field(opt)
-        self.decide["field"] = True
+        dt = self.run_gather(opt)
+        self.decide["gathering"] = True
         return dt
 
     def can_fetch(self, name):
-        """Whether the Field can gather (or fight for) this material right now, skill cap or not."""
+        """Whether the gathering slot can gather (or fight for) this material right now, skill cap or not."""
         mat = self.mat_by_name.get(name)
-        if not mat or mat["profession"] == "enchanting":     # from disenchanting, not the Field
+        if not mat or mat["profession"] == "enchanting":     # from disenchanting, not gathering
             return False
         prof = mat["profession"]
         if prof == "combat":
-            return any(o[2]["rank"] == mat["rank"] for o in self.field_options("combat"))
+            return any(o[2]["rank"] == mat["rank"] for o in self.gather_options("combat"))
         return bool(self.ranks[prof]) and self.level[prof] >= mat["unlock"]
 
     def fetch(self, name):
@@ -593,21 +600,27 @@ class Sim:
         mat = self.mat_by_name[name]
         prof = mat["profession"]
         if prof == "combat":
-            mobs = [o for o in self.field_options("combat") if o[2]["rank"] == mat["rank"]]
+            mobs = [o for o in self.gather_options("combat") if o[2]["rank"] == mat["rank"]]
             if mobs:
                 return self.feed(max(mobs, key=lambda o: o[0]))
         elif self.ranks[prof] and self.level[prof] >= mat["unlock"]:
-            return self.feed(next(o for o in self.field_options(prof) if o[2]["name"] == name))
+            return self.feed(next(o for o in self.gather_options(prof) if o[2]["name"] == name))
         return None
 
     def feed(self, opt):
-        dt = self.run_field(opt)
-        self.field_feeding += dt
+        dt = self.run_gather(opt)
+        self.gather_feeding += dt
         return dt
 
-    def run_field(self, opt):
-        self.last_field = opt
+    def run_gather(self, opt):
+        self.last_gather = opt
         _, kind, e = opt
+        if kind == "de":                            # disenchanting runs in the gathering slot, at craft speed
+            de = RECIPE_AT[("enchanting", e[0], 0)]
+            xp, t = self.recipe_xp(de)
+            self.make(de, e[1])
+            self.add_xp("enchanting", xp, False)
+            return t
         if kind == "mob":
             b, bandage, potion = self.heals(e)
             t, xp, death, p = self.fight(e)
@@ -629,7 +642,7 @@ class Sim:
         self.store(e["name"], sum(self.act["gather_yield"]) / 2 * (1 + self.enchant_value("Tool enchant")))   # the average of the random amount
         return max(base / self.speed(prof), self.act["min_action_time"])
 
-    # ---- the Workshop --------------------------------------------------------------------
+    # ---- crafting ------------------------------------------------------------------------
     def qty(self, recipe):
         return math.ceil(self.rec["reagent_qty"] * self.rec["role_qty_mult"].get(recipe["role"], 1))  # whole items, like the game
 
@@ -644,10 +657,15 @@ class Sim:
         kinds = [k for k in mat if self.spare_gear(rank, k)]
         return min(kinds, key=lambda k: self.stock[mat[k]] / (2 if k == "armor" else 1)) if kinds else None
 
+    def want_de(self, rank, kind=None, replace=False):
+        """Hand a disenchant to the gathering slot (it runs there, so crafting keeps going). One
+        Enchanting asks for (replace) takes the place of one that's only for levelling."""
+        kind = kind or self.de_kind(rank)
+        if kind and (replace or not self.de_need):
+            self.de_need = (rank, kind)
+
     def runs(self, r):
-        """How many times this recipe can be made from the bags."""
-        if r["role"] == "Disenchant":
-            return sum(len(self.spare_gear(r["rank"], k)) for k in ("armor", "weapon", "tool"))
+        """How many times this crafting recipe can be made from the bags."""
         return min(self.stock[n] for n in r["reagents"]) // self.qty(r)
 
     def recipe_xp(self, r):
@@ -656,15 +674,15 @@ class Sim:
         t = max(self.base_time("craft_time", r["rank"], r["slot"]) / self.speed(prof), self.act["min_action_time"])
         return self.base_time("craft_time", r["rank"], r["slot"]) * self.act["xp_per_second"] * col, t
 
-    def do_workshop(self):
-        if self.on_autopilot("work"):
+    def do_crafting(self):
+        if self.on_autopilot("crafting"):
             r = self.last_recipe
             if r and self.missing(r) is None:
                 xp, t = self.recipe_xp(r)
                 self.craft(r)
                 self.add_xp(r["profession"], xp, False)
                 return t
-            self.idle_workshop += 5
+            self.idle_crafting += 5
             return self.idle()
         # each Fire Resistance piece is crafted (and worn) as soon as it unlocks, if the goal needs Ragnaros
         if self.goal != "master":
@@ -679,21 +697,24 @@ class Sim:
                     continue
                 if self.level[prof] < r["unlock"] or r["rank"] >= self.ranks[prof]:
                     continue
+                if r["role"] == "Disenchant":       # done in the gathering slot, when it has the gear
+                    self.want_de(r["rank"])
+                    continue
                 miss = self.missing(r)
                 if miss is None:
                     xp, t = self.recipe_xp(r)
                     self.craft(r)
                     self.add_xp(prof, xp, False)
-                    self.decide["work"] = True      # one craft for the check, then back to levelling
+                    self.decide["crafting"] = True      # one craft for the check, then back to levelling
                     return t
                 if prof == "enchanting":        # its materials come from disenchanting gear
                     need, self.need = self.need, None
                     dt = self.feed_enchant(r, miss)
                     if dt:
-                        self.decide["work"] = True
+                        self.decide["crafting"] = True
                         return dt
                     miss, self.need = self.need or miss, need
-                if not self.check_need and self.can_fetch(miss):   # the Field fetches it when it has nothing better to do
+                if not self.check_need and self.can_fetch(miss):   # the gathering slot fetches it when it has nothing better to do
                     self.check_need = miss
         dt = self.enchant_chain()
         if dt:
@@ -717,6 +738,10 @@ class Sim:
                     cands.append((xp / t, r, t, xp))
             for _, r, t, xp in sorted(cands, key=lambda c: -c[0]):
                 miss = self.missing(r)
+                if r["role"] == "Disenchant":     # the gathering slot does it; crafting moves on
+                    if miss is None:
+                        self.want_de(r["rank"])
+                    continue
                 if miss is None:
                     self.need = None
                     self.last_recipe = r
@@ -733,14 +758,14 @@ class Sim:
             self.last_recipe = waiting_on
         elif self.solo:         # nothing left worth crafting: the player stops the slot instead of
             self.last_recipe = None   # letting it eat materials the Fire Resistance set still needs
-        self.idle_workshop += 5
+        self.idle_crafting += 5
         return self.idle()
 
     def restock(self):
         """Potions and food running low: craft the best one of that kind you know, skill or not."""
         if not self.use_buffs or self.offline:
             return None
-        for role in sorted({r for r in self.pick.values() if r} | {"Healing"}, key=lambda k: len(self.consumables[k])):
+        for role in sorted({r for r in self.pick.values() if r} | {"Healing"}, key=lambda k: (len(self.consumables[k]), k)):
             if len(self.consumables[role]) >= self.buff_cfg["keep"]:
                 continue
             known = [r for r in DATA["recipes"] if r["role"] == role and self.ranks[r["profession"]] > r["rank"]
@@ -760,27 +785,29 @@ class Sim:
 
     def enchant_chain(self):
         """When Enchanting lags behind every other open crafting profession, the player feeds it: the
-        best enchant if the bags allow, else disenchant the gear it needs, else craft that gear (any
-        recipe of the rank, even one that no longer gives skill). Returns the time, or None."""
+        best enchant if the bags allow, else has the gathering slot disenchant the gear it needs, else craft
+        that gear (any recipe of the rank, even one that no longer gives skill). Returns the time, or None."""
         open_crafts = self.focused([p for p in CRAFT if self.open(p)])
         if "enchanting" not in open_crafts or min(open_crafts, key=lambda p: self.level[p]) != "enchanting":
             return None
         cands = [(xp / t, r, xp, t) for r in DATA["recipes"] if r["profession"] == "enchanting"
-                 and r["role"] != "Disenchant" and self.level["enchanting"] >= r["unlock"]
-                 for xp, t in [self.recipe_xp(r)] if xp > 0]
+                 and self.level["enchanting"] >= r["unlock"] for xp, t in [self.recipe_xp(r)] if xp > 0]
         for _, r, xp, t in sorted(cands, key=lambda c: -c[0]):
             miss = self.missing(r)
+            if miss is None and r["role"] == "Disenchant":   # the gathering slot disenchants; crafting keeps going
+                self.want_de(r["rank"], replace=True)
+                return None
             if miss is None:
                 return self.do_craft(r, xp, t)
             dt = self.feed_enchant(r, miss)
-            if dt or self.need:
+            if dt or self.need or self.de_need:
                 return dt
         return None
 
     def feed_enchant(self, r, miss):
-        """Get what an Enchanting recipe is missing: disenchant the spare gear that gives it, else
-        craft that gear (any recipe of the rank, even one that no longer gives skill). Returns the
-        time, or None (with self.need set if the Field must fetch something first)."""
+        """Get what an Enchanting recipe is missing: have the gathering slot disenchant the spare gear that
+        gives it (self.de_need), else craft that gear (any recipe of the rank, even one that no longer
+        gives skill). Returns the time, or None (with self.need set if the gathering slot must fetch something first)."""
         if miss == "spare gear":            # a Disenchant recipe: any gear of its rank
             rank, kind = r["rank"], "armor"
         else:
@@ -788,7 +815,8 @@ class Sim:
             rank, kind = m["rank"], "armor" if m["from"] == "any" else m["from"]
             de = RECIPE_AT[("enchanting", rank, 0)]
             if self.spare_gear(rank, kind) and self.level["enchanting"] >= de["unlock"]:
-                return self.do_craft(de, *self.recipe_xp(de), kind=kind)
+                self.want_de(rank, kind, replace=True)
+                return None
         makers = [g for g in DATA["recipes"] if g["rank"] == rank and gear_kind(g["role"]) == kind
                   and self.ranks[g["profession"]] > g["rank"] and self.level[g["profession"]] >= g["unlock"]]
         for g in sorted(makers, key=lambda g: (self.missing(g) is not None, self.qty(g) * len(g["reagents"]))):
@@ -800,9 +828,9 @@ class Sim:
                 return None
         return None
 
-    def do_craft(self, r, xp, t, kind=None):
+    def do_craft(self, r, xp, t):
         self.need, self.last_recipe = None, r
-        self.craft(r, kind)
+        self.craft(r)
         self.add_xp(r["profession"], xp, False)
         return t
 
@@ -825,17 +853,17 @@ class Sim:
         if kind != "armor":
             self.store(ENCHANT_MAT[(kind, rank)], 1)
 
-    def craft(self, r, kind=None):
+    def craft(self, r):
+        """A craft in the crafting slot (disenchanting runs in the gathering slot, see run_gather)."""
         for name in r["reagents"]:
             self.stock[name] -= self.qty(r)
         # the Crafting elixir: a chance to make one more for free, skill included (counted on average)
-        if r["role"] != "Disenchant":
-            self.extra_acc += self.buff_value("Crafting elixir")
-            if self.extra_acc >= 1:
-                self.extra_acc -= 1
-                self.add_xp(r["profession"], self.recipe_xp(r)[0], False)
-                self.make(r, kind)
-        return self.make(r, kind)
+        self.extra_acc += self.buff_value("Crafting elixir")
+        if self.extra_acc >= 1:
+            self.extra_acc -= 1
+            self.add_xp(r["profession"], self.recipe_xp(r)[0], False)
+            self.make(r)
+        return self.make(r)
 
     def make(self, r, kind=None):
         """What a craft gives: worn, kept, or sold."""
@@ -882,7 +910,7 @@ class Sim:
 
     def fr_step(self):
         """Craft the next Fire Resistance item that is unlocked and has its materials; remember the
-        first missing material so the Field fetches it. Returns the craft time, or None."""
+        first missing material so the gathering slot fetches it. Returns the craft time, or None."""
         q, self.fr_need = self.rec["fr_qty"], None
         # Ragnaros is Tough: the best Axe is worth making for him, and the best armor in every slot
         known = lambda r: self.ranks[r["profession"]] > r["rank"] and self.level[r["profession"]] >= r["unlock"]
@@ -996,7 +1024,7 @@ class Sim:
         (what a player picks before looking away), or None if nothing can be crafted."""
         best = None
         for r in DATA["recipes"]:
-            if not self.focused_open(r["profession"]) or self.level[r["profession"]] < r["unlock"]:
+            if r["role"] == "Disenchant" or not self.focused_open(r["profession"]) or self.level[r["profession"]] < r["unlock"]:
                 continue
             xp, t = self.recipe_xp(r)
             runs = self.runs(r)
@@ -1012,20 +1040,20 @@ class Sim:
 
     def set_up_for_offline(self):
         """Before closing the page, a player sets both slots on something worth repeating:
-        the Field on the best XP action of its lowest open profession, the Workshop on the
+        gathering on the best XP action of its lowest open profession, crafting on the
         best recipe it can keep crafting from stock."""
-        todo = [p for p in FIELD if self.open(p)]
+        todo = [p for p in GATHER_COMBAT if self.open(p)]
         if todo:
             prof = min(todo, key=lambda p: self.level[p])
-            opts = [o for o in self.field_options(prof) if o[0] > 0]
+            opts = [o for o in self.gather_options(prof) if o[0] > 0]
             if opts:
-                self.last_field = max(opts, key=lambda o: (o[0], o[2]["slot"]))
+                self.last_gather = max(opts, key=lambda o: (o[0], o[2]["slot"]))
         best = self.sustainable_recipe(self.offline_cap)
         if best:
             self.last_recipe = best
-        # make room: sell the stock of the material the Field will gather, unless the Workshop needs it
-        if self.last_field and self.last_field[1] == "gather":
-            name = self.last_field[2]["name"]
+        # make room: sell the stock of the material it will gather, unless crafting needs it
+        if self.last_gather and self.last_gather[1] == "gather":
+            name = self.last_gather[2]["name"]
             if not (self.last_recipe and name in self.last_recipe["reagents"]):
                 self.earn(self.stock[name] * self.sell_value[name] * (1 + self.sell_bonus))
                 self.stock[name] = 0.0
@@ -1051,7 +1079,7 @@ class Sim:
         self.rested, self.rested_held = min(self.rested + self.rested_held, cap), 0.0
 
     def run(self, limit_h=24 * 30):
-        nf = nw = 0.0
+        ng = nc = 0.0
         while self.t < limit_h * H:
             if self.ragnaros_ready is None and self.goal != "master" and self.molten_core:
                 win = self.ragnaros_win()
@@ -1072,7 +1100,7 @@ class Sim:
                     else:
                         self.ranks[e[1]] += 1
             while self.traps and self.traps[0][0] <= self.t:
-                nf += self.spring_trap(self.traps.pop(0)[1])
+                ng += self.spring_trap(self.traps.pop(0)[1])
             # offline handling: closed page repeats actions up to the cap, then sleeps
             if self.schedule:
                 day = self.t // 86400 * 86400
@@ -1085,21 +1113,21 @@ class Sim:
                     self.come_back()
                 if self.offline and self.t >= closed_at + self.offline_cap:   # nothing more until the next session
                     self.rested = max(0.0, self.rested - (day + 86400 - self.t))   # the Rested timer runs on
-                    nf = nw = self.t = day + 86400
+                    ng = nc = self.t = day + 86400
                     self.offline = False
                     self.come_back()
                     continue
             self.refresh_buffs()
             prev = self.t
             self.was_idle = False
-            if nf <= nw:
-                self.t, slot = nf, "field"
-                nf += self.do_field()
-                end = nf
+            if ng <= nc:
+                self.t, slot = ng, "gathering"
+                ng += self.do_gathering()
+                end = ng
             else:
-                self.t, slot = nw, "work"
-                nw += self.do_workshop()
-                end = nw
+                self.t, slot = nc, "crafting"
+                nc += self.do_crafting()
+                end = nc
             if self.was_idle:
                 spans = self.idle_spans[slot]
                 if spans and spans[-1][1] >= self.t - 1e-9:
@@ -1110,7 +1138,7 @@ class Sim:
             if self.attention and self.t >= self.next_check:      # the player looks at the game
                 while self.next_check <= self.t:
                     self.next_check += self.check_interval()
-                self.decide = {"field": True, "work": True}
+                self.decide = {"gathering": True, "crafting": True}
                 if not self.offline:
                     self.buy_upgrades()
                     if self.use_buffs:
@@ -1266,8 +1294,8 @@ def main_report(sim, speed, perfect=None):
                f"{len(PROFS)} professions at 300; full Fire Resistance set {fmt_t(sim.fr_finished)}")
     if getattr(sim, "no_pool", None):
         out.append(f"- Same seed without the item pool: {fmt_t(sim.no_pool)}")
-    out.append(f"- Workshop idle waiting for materials: {fmt_t(sim.idle_workshop)}; Field time fetching "
-               f"materials for it: {fmt_t(sim.field_feeding)}")
+    out.append(f"- Crafting idle waiting for materials: {fmt_t(sim.idle_crafting)}; gathering time fetching "
+               f"materials for it: {fmt_t(sim.gather_feeding)}")
     out.append(f"- Gold earned {sim.gold_earned / 10000:.0f}g, spent {sim.gold_spent / 10000:.0f}g "
                f"({', '.join(f'{k} {v / 10000:.0f}g' for k, v in sim.earned_by.items())}); deaths about {sim.deaths:.0f}")
     out.append("- Trainer upgrades owned per profession, by hour (speed/XP, out of "
@@ -1353,7 +1381,7 @@ def delay_report():
     out = ["## Waiting for rank items", "",
            "Every rank except the starting ones comes from other players. Here each one arrives this long "
            "after you need it (the other slot keeps working meanwhile).", "",
-           "| Average wait per rank | Ragnaros ready | Field idle (all its professions capped) |", "| --- | --- | --- |"]
+           "| Average wait per rank | Ragnaros ready | Gathering idle (all its professions capped) |", "| --- | --- | --- |"]
     for d in (0, 15, 30, 60, 120):
         s = seed(delay=d)
         out.append(f"| {d} min | {fmt_t(s.ragnaros_ready)} | {fmt_t(s.waiting_ranks)} |")

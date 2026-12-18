@@ -82,7 +82,7 @@ function newSave() {
   const per = v => Object.fromEntries(PROFS.map(p => [p.key, v]));
   return { v: SAVE_VERSION, savedAt: Date.now(), clock: 0, level: per(1), xp: per(0), xpBase: BAL.xp.base, speedLv: per(0), xpLv: per(0),
     gold: 0, stock: {}, bags: 0, crafted: [], firsts: [], weapons: {}, armor: {}, tools: {}, supplies: {}, buffs: {},
-    debuffs: {}, rested: 0, field: null, fieldT: 0, work: null, workT: 0, applied: 0, bagUps: 0, sellBonus: 0,
+    debuffs: {}, rested: 0, gathering: null, gatheringT: 0, crafting: null, craftingT: 0, applied: 0, bagUps: 0, sellBonus: 0,
     clothAcc: 0, unsold: 0, corpseUntil: 0, ambush: 0, ambushing: null, ragnarosWon: false, ragReadyAt: 0, goalSent: false, deaths: 0, deathStreak: 0,
     trinket: false, trinketNew: false, trinketBonus: 0, played: 0, enchants: {}, deKind: {}, pick: {}, paused: {}, wardUntil: 0, cleanseReadyAt: 0, potionSaves: 0, extraCrafts: 0 };
 }
@@ -186,8 +186,8 @@ function gearLevel() {
 function ambushTarget() { // the first creature you don't always beat with your gear (the last one if you beat them all)
   return GD.mobs.find(m => deathChance(m) > .005) || GD.mobs[GD.mobs.length - 1];
 }
-function actionOf(slot) { // {kind, entry, time, k} for the gathering/fighting slot ("field") or crafting ("work")
-  if (slot === "field" && S.ambushing) {
+function actionOf(slot) { // {kind, entry, time, k} for the gathering/fighting slot ("gathering") or the crafting slot ("crafting")
+  if (slot === "gathering" && S.ambushing) {
     const m = MOB[S.ambushing];
     return { kind: "mob", entry: m, k: "combat", time: Math.max(gearFightTime(m) / speed("combat"), BAL.actions.min_action_time), ambush: true };
   }
@@ -198,24 +198,26 @@ function actionOf(slot) { // {kind, entry, time, k} for the gathering/fighting s
     const m = MOB[a.name], t = Math.max(gearFightTime(m) / speed("combat"), BAL.actions.min_action_time);
     return { kind: "mob", entry: m, k: "combat", time: t };
   }
-  const e = BY_NAME[a.name], k = e.profession, kind = slot === "field" ? "gather_time" : "craft_time";
-  let t = Math.max(baseTime(kind, e.rank, slotNum(e)) / speed(k), BAL.actions.min_action_time);
+  const e = BY_NAME[a.name], k = e.profession, gather = slot === "gathering" && !isDe(e);
+  let t = Math.max(baseTime(gather ? "gather_time" : "craft_time", e.rank, slotNum(e)) / speed(k), BAL.actions.min_action_time);
   const c = colorOf(S.level[k], e.unlock);
   if (c.name === "red") t *= c.slow;
-  return { kind: slot === "field" ? "gather" : "craft", entry: e, k, time: t, color: c };
+  return { kind: gather ? "gather" : "craft", entry: e, k, time: t, color: c };
 }
+// Disenchanting runs in the gathering/fighting slot, so gear can be crafted at the same time
+const isDe = e => e?.role === "Disenchant";
 const qtyOf = r => r.legendary ? BAL.recipes.fr_qty : Math.ceil(BAL.recipes.reagent_qty * (BAL.recipes.role_qty_mult[r.role] || 1));
 // Disenchanting takes one spare piece of gear of its rank, of the kind picked on its row
 const deKindOf = r => S.deKind[r.rank] || "armor";
 const spareGear = (rank, kind) => GD.recipes.filter(g => g.rank === rank && gearKind(g.role) === kind && (S.stock[g.name] || 0) >= 1);
-const missing = r => r.role === "Disenchant" ? (spareGear(r.rank, deKindOf(r)).length ? undefined : `${RANKS[r.rank].name} ${GEAR_KINDS[deKindOf(r)].toLowerCase()}`)
+const missing = r => isDe(r) ? (spareGear(r.rank, deKindOf(r)).length ? undefined : `${RANKS[r.rank].name} ${GEAR_KINDS[deKindOf(r)].toLowerCase()}`)
   : r.reagents.find(n => (S.stock[n] || 0) < qtyOf(r));
 
-const xpFood = (k, field) => k === "combat" ? "Combat XP food" : field ? "Gathering XP food" : "Crafting XP food";
-const foodXp = (k, field) => 1 + buffValue(xpFood(k, field)) + buffValue("Feast");
-function addXp(k, amount, field) {
+const xpFood = (k, gather) => k === "combat" ? "Combat XP food" : gather ? "Gathering XP food" : "Crafting XP food";
+const foodXp = (k, gather) => 1 + buffValue(xpFood(k, gather)) + buffValue("Feast");
+function addXp(k, amount, gather) {
   if (!learned(k) || S.level[k] >= cap(k)) return;
-  amount *= gameSpeed() * (1 + S.xpLv[k] * BAL.gold.xp_step) * foodXp(k, field);
+  amount *= gameSpeed() * (1 + S.xpLv[k] * BAL.gold.xp_step) * foodXp(k, gather);
   if (S.rested > 0) amount *= 2;
   S.xp[k] += amount;
   while (S.level[k] < cap(k) && S.xp[k] >= xpNeed(S.level[k])) {
@@ -266,11 +268,12 @@ function store(name, qty, offline, crafted = false) {
   else if (qty > kept && crafted) S.unsold += (qty - kept) * sellValue(name);
 }
 
-function finishField(offline) {
-  const a = actionOf("field");
+function finishGathering(offline) {
+  const a = actionOf("gathering");
   if (!a) return;
   if (a.kind === "ragnaros") return finishRagnaros(offline);
   if (a.kind === "mob") return finishFight(a.entry, offline, false, takeFate(a.entry));
+  if (a.kind === "craft") return finishCraft(a, offline);
   const e = a.entry, k = a.k, base = baseTime("gather_time", e.rank, e.slot);
   if (a.color.name === "red" && Math.random() >= a.color.chance) return;      // failed attempt: only time lost
   addXp(k, base * BAL.actions.xp_per_second * a.color.mult, true);
@@ -360,7 +363,7 @@ function easierMob(m, offline) { // after 3 deaths in a row, step down to the ne
   S.deathStreak = 0;
   const easier = GD.mobs.filter(x => x.unlock < m.unlock && S.level.combat >= x.unlock && ranks.combat > x.rank)
     .sort((a, b) => b.unlock - a.unlock)[0];
-  S.field = easier ? { kind: "mob", name: easier.name } : null;
+  S.gathering = easier ? { kind: "mob", name: easier.name } : null;
   if (!offline) toast(easier ? `Died 3 times in a row. Switched to ${easier.name}.` : "Died 3 times in a row. Stopped fighting.");
 }
 // A death: corpse run, then Resurrection Sickness. Offline deaths make no sound; neither offline deaths
@@ -369,26 +372,25 @@ function die(cause, offline = false, fromLink = false) {
   S.deaths++;
   S.corpseUntil = S.clock + C.corpse_run;
   S.debuffs["Resurrection Sickness"] = { until: S.clock + C.corpse_run + BAL.traps["Resurrection Sickness"].minutes * 60 };
-  S.fieldT = 0;
+  S.gatheringT = 0;
   if (offline) return;
   if (started) queueSfx("death");
   if (!fromLink) sendDeathLink(cause);
 }
 
-function finishWork(offline) {
-  const a = actionOf("work");
+function finishCraft(a, offline) {
   if (!a) return;
   const r = a.entry;
   if (missing(r)) return;                                                    // waits for materials
   if (a.color.name === "red" && Math.random() >= a.color.chance) return;     // failed: materials kept
   for (const n of r.reagents) S.stock[n] -= qtyOf(r);
   // the Crafting elixir: a chance to make one more for free, skill included (not disenchanting or the Ragnaros pieces)
-  const extra = !r.legendary && r.role !== "Disenchant" && Math.random() < buffValue("Crafting elixir");
+  const extra = !r.legendary && !isDe(r) && Math.random() < buffValue("Crafting elixir");
   if (extra) S.extraCrafts++;
   for (let i = 0; i < (extra ? 2 : 1); i++) {
     if (!r.legendary) addXp(a.k, baseTime("craft_time", r.rank, r.slot) * BAL.actions.xp_per_second
       * (BAL.recipes.role_xp_mult[r.role] || 1) * a.color.mult, false);
-    if (r.role === "Disenchant") disenchant(r.rank, deKindOf(r), offline); else keepOrSell(r, offline);
+    if (isDe(r)) disenchant(r.rank, deKindOf(r), offline); else keepOrSell(r, offline);
   }
   if (!r.legendary) first(a.k, r.name);
 }
@@ -410,7 +412,7 @@ function keepOrSell(r, offline) { // a crafted item is equipped, kept (supply, b
   const wear = (map, key, better) => { if (map[key] && !better(r.name, map[key])) return false; const old = map[key]; map[key] = r.name; if (old) spare(old); return true; };
   if (WEAPONS.includes(role) && wear(S.weapons, role, (a, b) => itemRank(a) > itemRank(b))) return;
   if (r.legendary && !r.weapon && ARMOR_SLOTS.includes(role)) {   // Fire Resistance gear: made once, kept for Ragnaros
-    if (S.work?.name === r.name) { S.work = null; S.workT = 0; }
+    if (S.crafting?.name === r.name) { S.crafting = null; S.craftingT = 0; }
     if (!firstTime) sellItem(r.name, offline);
     return;
   }
@@ -511,7 +513,7 @@ function ragFate(f) {
   return f;
 }
 function ragBars(t) { // Ragnaros's health and yours at time t of the fight
-  const f = ragFate(S.field), o = ragnarosOdds(), full = BAL.ragnaros.fight_minutes * 60;
+  const f = ragFate(S.gathering), o = ragnarosOdds(), full = BAL.ragnaros.fight_minutes * 60;
   const foeMax = BAL.ragnaros.dps_need * full, youMax = Math.round(o.hp);
   const hits = Math.max(1, Math.round(f.time / 1.5)), taken = Math.min(hits, Math.floor(t / (f.time / hits) + 1e-9)) / hits;
   const foe = f.dies ? 1 - Math.min(1, o.dps / BAL.ragnaros.dps_need) * t / full : 1 - t / f.time;
@@ -519,12 +521,12 @@ function ragBars(t) { // Ragnaros's health and yours at time t of the fight
   return { foe: Math.round(foeMax * clamp(foe, 0, 1)), foeMax, you: Math.max(f.dies ? 0 : 1, Math.round(youMax * you)), youMax };
 }
 function finishRagnaros(offline) {
-  const won = !ragFate(S.field).dies;
+  const won = !ragFate(S.gathering).dies;
   takeSupply("Fire protection"); takeSupply("Fire food");
   const { bandage, potion } = ragnarosOdds();
   if (bandage) useSupply("Bandage", bandage);
   if (potion) useSupply("Healing", potion);
-  S.field = null;
+  S.gathering = null;
   if (won) { S.ragnarosWon = true; toast("Ragnaros is defeated!"); checkGoal(); }
   else { die("was defeated by Ragnaros", offline); toast("Ragnaros won this time. Try again when you're ready."); }
 }
@@ -536,22 +538,23 @@ function advance(dt, offline) {
   let guard = 0;
   while (dt > 1e-6 && guard++ < 2e6) {
     refreshBuffs();
-    if (S.ambush > 0 && !S.ambushing && !S.field && learned("combat")) startAmbush(offline);   // nothing running: it hits now
-    const fa = S.clock < S.corpseUntil ? null : actionOf("field"), wa = actionOf("work");
-    const workStuck = wa && missing(wa.entry);
+    const deWait = !S.ambushing && S.gathering?.kind === "craft" && missing(BY_NAME[S.gathering.name]);
+    if (S.ambush > 0 && !S.ambushing && (!S.gathering || deWait) && learned("combat")) startAmbush(offline);   // nothing running (or waiting for gear): it hits now
+    const fa = S.clock < S.corpseUntil ? null : actionOf("gathering"), wa = actionOf("crafting");
+    const craftStuck = wa && missing(wa.entry), gatherStuck = fa?.kind === "craft" && missing(fa.entry);
     const fate = fa?.kind === "mob" && fateFor(fa.entry);   // a fight's bandage is used as it starts
-    const drinkIn = fate?.potion && !fate.drank ? Math.max(0, drinkAt(fa.time).t - S.fieldT) : Infinity;
-    const tf = fa ? Math.min(Math.max(0, fa.time - S.fieldT), drinkIn) : Infinity;
-    const tw = wa && !workStuck ? Math.max(0, wa.time - S.workT) : Infinity;
+    const drinkIn = fate?.potion && !fate.drank ? Math.max(0, drinkAt(fa.time).t - S.gatheringT) : Infinity;
+    const tf = fa && !gatherStuck ? Math.min(Math.max(0, fa.time - S.gatheringT), drinkIn) : Infinity;
+    const tw = wa && !craftStuck ? Math.max(0, wa.time - S.craftingT) : Infinity;
     const corpse = S.clock < S.corpseUntil ? S.corpseUntil - S.clock : Infinity;
     const step = Math.min(dt, tf, tw, corpse, 60);
     S.clock += step; dt -= step;
-    if (fa) S.fieldT += step;
-    if (wa && !workStuck) S.workT += step;
+    if (fa && !gatherStuck) S.gatheringT += step;
+    if (wa && !craftStuck) S.craftingT += step;
     S.rested = Math.max(0, S.rested - step);   // a timer: runs out whether or not anything is running
-    if (fate?.potion && S.fieldT >= drinkAt(fa.time).t - 1e-9) drinkPotion(fate);   // the killing blow is next: the Healing Potion
-    if (fa && S.fieldT >= fa.time - 1e-9) {
-      S.fieldT = 0;
+    if (fate?.potion && S.gatheringT >= drinkAt(fa.time).t - 1e-9) drinkPotion(fate);   // the killing blow is next: the Healing Potion
+    if (fa && !gatherStuck && S.gatheringT >= fa.time - 1e-9) {
+      S.gatheringT = 0;
       if (fa.ambush) {
         S.ambushing = null; S.ambush--;
         const deaths = S.deaths, ended = takeFate(fa.entry);
@@ -559,14 +562,14 @@ function advance(dt, offline) {
         if (!offline && ambushView) { ambushView.result = S.deaths > deaths ? "lost" : "won"; ambushView.fate = ended; renderAmbush();
           setTimeout(() => { if (ambushView?.result) { ambushView = null; renderAmbush(); } }, 6000); }
       }
-      else finishField(offline);
+      else finishGathering(offline);
       if (S.ambush > 0 && !S.ambushing && learned("combat") && S.clock >= S.corpseUntil) startAmbush(offline);   // after the current action
     }
-    if (wa && !workStuck && S.workT >= wa.time - 1e-9) { S.workT = 0; finishWork(offline); }
+    if (wa && !craftStuck && S.craftingT >= wa.time - 1e-9) { S.craftingT = 0; finishCraft(wa, offline); }
   }
 }
 function startAmbush(offline) {
-  S.ambushing = ambushTarget().name; S.fieldT = 0;
+  S.ambushing = ambushTarget().name; S.gatheringT = 0;
   fateFor(MOB[S.ambushing]);   // decided up front, so the fight on screen shows what really happens
   if (!offline) { ambushView = { name: S.ambushing, result: null, hidden: false }; renderAmbush(); }
 }
@@ -878,7 +881,12 @@ function normalize(saved) { // fills in anything an older save doesn't have
     const e = BY_NAME[n], now = e?.legendary ? kind : BANDAGES.includes(e?.role) ? "Bandage" : e?.role;
     if (SUPPLY_KINDS.includes(now)) (s.supplies[now] ||= []).push(n); else if (e) s.gold += baseValue(n) * (1 + s.sellBonus);
   }
-  for (const k of ["field", "work"]) if (s[k] && s[k].kind !== "mob" && s[k].kind !== "ragnaros" && !BY_NAME[s[k].name]) s[k] = null;   // removed items
+  if ("field" in s) {   // older saves: the two slots had other names
+    Object.assign(s, { gathering: s.field, gatheringT: s.fieldT || 0, crafting: s.work, craftingT: s.workT || 0 });
+    for (const k of ["field", "fieldT", "work", "workT"]) delete s[k];
+  }
+  if (isDe(BY_NAME[s.crafting?.name])) { if (!s.gathering) s.gathering = { kind: "craft", name: s.crafting.name }; s.crafting = null; s.craftingT = 0; }   // older saves: disenchanting was a craft
+  for (const k of ["gathering", "crafting"]) if (s[k] && s[k].kind !== "mob" && s[k].kind !== "ragnaros" && !BY_NAME[s[k].name]) s[k] = null;   // removed items
   for (const map of [s.weapons, s.tools]) for (const k in map) if (!BY_NAME[map[k]]) delete map[k];
   // one elixir and one food: the one with the most time left keeps running (ones that ran out are dropped)
   const buffs = s.buffs; s.buffs = {};
@@ -1051,7 +1059,7 @@ function connect(server, slotName, password) {
         break;
       case "Bounced":
         if ((pkt.tags || []).includes("DeathLink") && pkt.data?.source !== conn?.slotName && S) {
-          if (S.field?.kind === "mob") die(pkt.data?.cause || "", false, true);
+          if (S.gathering?.kind === "mob") die(pkt.data?.cause || "", false, true);
           else { S.debuffs["Resurrection Sickness"] = { until: S.clock + BAL.traps["Resurrection Sickness"].minutes * 60 }; if (started) queueSfx("death"); }
           toast(`${pkt.data?.source || "Someone"} died. ${pkt.data?.cause || ""}`);
         }
@@ -1211,7 +1219,7 @@ function renderSlotLine() {
 }
 
 // XP per second of action time, with Rested and the XP foods (the same ones addXp applies)
-const xpBoost = (k, field) => BAL.actions.xp_per_second * (S.rested > 0 ? 2 : 1) * foodXp(k, field);
+const xpBoost = (k, gather) => BAL.actions.xp_per_second * (S.rested > 0 ? 2 : 1) * foodXp(k, gather);
 function perHour(k, e, craft) { // time per attempt, color, and skill levels per hour
   const c = colorOf(S.level[k], e.unlock), base = baseTime(craft ? "craft_time" : "gather_time", e.rank, slotNum(e));
   let t = Math.max(base / speed(k), BAL.actions.min_action_time);
@@ -1249,7 +1257,7 @@ function renderHeader() {
 function renderList() {
   $("proflist").html = GROUPS.map(([label, kind]) => `<div class="glabel">${label}</div>` + byKind(kind).map(p => {
     const k = p.key, r = ranks[k] || 0, full = r && S.level[k] >= cap(k);
-    const running = S.field && (S.field.kind === "mob" ? k === "combat" : BY_NAME[S.field.name]?.profession === k) || S.work && BY_NAME[S.work.name]?.profession === k;
+    const running = S.gathering && (S.gathering.kind === "mob" ? k === "combat" : BY_NAME[S.gathering.name]?.profession === k) || S.crafting && BY_NAME[S.crafting.name]?.profession === k;
     const width = r ? (S.level[k] + (S.xp[k] / xpNeed(S.level[k]))) / cap(k) : 0;
     return `<button class="prof ${k === selected ? "sel" : ""} ${running ? "active" : ""}" data-k="${k}" ${r ? "" : 'disabled title="Not learned yet"'}>
       <img class="icon" src="${ic(p.icon)}" alt="" ${r ? "" : 'style="filter:grayscale(1);opacity:.5"'}><span class="nm"><span>${p.name}</span><small>${r ? RANKS[r - 1].name : "Not learned"}</small></span>
@@ -1259,21 +1267,21 @@ function renderList() {
 
 function slotHtml(slot) {
   const a = actionOf(slot);
-  if (!a) return `<div class="slot"><div></div><div><div class="k">${slot === "field" ? "Gathering or Fighting" : "Crafting"}</div><div class="sub">Nothing running. Pick something below.</div></div></div>`;
+  if (!a) return `<div class="slot"><div></div><div><div class="k">${slot === "gathering" ? "Gathering or Fighting" : "Crafting"}</div><div class="sub">Nothing running. Pick something below.</div></div></div>`;
   if (a.kind === "ragnaros") return `<div class="slot"><img class="icon lg" src="${ic(GD.ui_icons.ragnaros)}" alt=""><div><div class="k">Fighting · Molten Core</div><div class="what q5">Ragnaros</div><div class="sub">Win chance ${pct(ragnarosOdds().win)}</div></div>
     <div class="fight" data-fight="1"><div class="sbar foe"><i></i><span><span>Ragnaros</span><span></span></span></div>
     <div class="sbar you"><i></i><span><span>You</span><span></span></span></div></div></div>`;
   const e = a.entry, k = a.k;
-  const label = slot === "work" ? "Crafting" : a.ambush ? "Ambushed" : a.kind === "mob" ? "Fighting" : "Gathering";
+  const label = slot === "crafting" ? "Crafting" : isDe(e) ? "Disenchanting" : a.ambush ? "Ambushed" : a.kind === "mob" ? "Fighting" : "Gathering";
   const hr = a.kind === "mob" ? perHourFight(e) : a.kind === "gather" ? perHourGather(k, e) : perHourCraft(k, e);
-  const waiting = slot === "work" && missing(e), dead = slot === "field" && S.clock < S.corpseUntil;
+  const waiting = a.kind === "craft" && missing(e), dead = slot === "gathering" && S.clock < S.corpseUntil;
   const status = dead ? `<span class="wait">Running back from the graveyard…</span>` : waiting ? `<span class="wait">Waiting for ${esc(missing(e))}</span>`
     : `${lvl(hr.c, e.unlock)} ${hr.hr > 0 ? pace(hr.hr) : "no skill"}`;
   const img = a.kind === "mob" ? ic(P.combat.icon) : ic(e.icon);
   const bars = a.kind === "mob" && !dead
     ? `<div class="fight" data-fight="1"><div class="sbar foe"><i></i><span><span>${esc(e.name)}</span><span></span></span></div>
        <div class="sbar you"><i></i><span><span>You</span><span></span></span></div></div>`
-    : `<div class="cast ${slot === "work" ? "green" : ""}" data-cast="${slot}"><i></i><span></span></div>`;
+    : `<div class="cast ${slot === "crafting" ? "green" : ""}" data-cast="${slot}"><i></i><span></span></div>`;
   return `<div class="slot ${a.ambush ? "ambushed" : ""}" data-go="${esc(e.name)}"><img class="icon lg" src="${img}" alt=""><div><div class="k">${label} · ${P[k].name}</div>
     <div class="what q${e.quality || 1}">${esc(e.name)}</div><div class="sub">${status}</div></div>${bars}</div>`;
 }
@@ -1495,7 +1503,7 @@ function playMusic() {
 }
 // the Ragnaros fight gets its own music; the zone music comes back after it (the old song fades out first)
 function musicForFight() {
-  const rag = S?.field?.kind === "ragnaros";
+  const rag = S?.gathering?.kind === "ragnaros";
   if (rag === ragMusic) return;
   ragMusic = rag; changeSong();
 }
@@ -1513,7 +1521,7 @@ function changeSong() {
 // while you fight, the creature growls or swings every so often (and once when the fight starts)
 let foeSnd = { who: null, next: 0 };
 function combatSounds() {
-  const a = S && (S.field || S.ambushing) ? actionOf("field") : null;
+  const a = S && (S.gathering || S.ambushing) ? actionOf("gathering") : null;
   const who = a?.kind === "mob" ? a.entry : a?.kind === "ragnaros" ? GD.boss : null;
   const now = performance.now();
   if (!who?.sounds?.length) { foeSnd.who = null; return; }
@@ -1580,8 +1588,8 @@ let ambushView = null;   // { name, result: null | "won" | "lost", hidden }
 function renderAmbush() {
   let ov = $("ambush");
   if (!ambushView || ambushView.hidden) { if (ov) ov.hidden = true; return; }
-  const m = MOB[ambushView.name], a = S.ambushing === m.name ? actionOf("field") : null;
-  const progress = ambushView.result ? 1 : a ? Math.min(1, S.fieldT / a.time) : 0;
+  const m = MOB[ambushView.name], a = S.ambushing === m.name ? actionOf("gathering") : null;
+  const progress = ambushView.result ? 1 : a ? Math.min(1, S.gatheringT / a.time) : 0;
   const foeMax = Math.round(needDps(m) * mobBase(m)), you = maxHp();
   const fate = ambushView.result ? ambushView.fate || { dies: ambushView.result === "lost" } : S.fightFate?.mob === m.name ? S.fightFate : {};
   const time = a ? a.time : 1, fb = fightBars(m, time, progress * time, fate), foe = fb.foe, yours = fb.you;
@@ -1648,7 +1656,7 @@ function showAway(away, b, restedGain) {
 function renderSlots() {
   if (ambushView) renderAmbush();
 
-  $("slots").html = slotHtml("field") + slotHtml("work");
+  $("slots").html = slotHtml("gathering") + slotHtml("crafting");
   paintBars();
   refreshTip();
 }
@@ -1659,20 +1667,20 @@ function paintBars() {
   for (const bar of $("slots").querySelectorAll("[data-cast]")) {
     const slot = bar.dataset.cast, a = actionOf(slot);
     if (!a) continue;
-    const back = slot === "field" ? S.corpseUntil - S.clock - since : 0;
-    if (S.corpseUntil > S.clock && slot === "field") {   // corpse run: the bar counts down to when you're back
+    const back = slot === "gathering" ? S.corpseUntil - S.clock - since : 0;
+    if (S.corpseUntil > S.clock && slot === "gathering") {   // corpse run: the bar counts down to when you're back
       bar.firstElementChild.style.width = (clamp(1 - back / C.corpse_run, 0, 1) * 100).toFixed(2) + "%";
       bar.lastElementChild.textContent = `Back in ${Math.max(0, Math.ceil(back))}s`;
       continue;
     }
-    const moving = slot === "field" || !missing(a.entry);
-    const t = Math.min(a.time, (slot === "field" ? S.fieldT : S.workT) + (moving ? since : 0));
+    const moving = a.kind !== "craft" || !missing(a.entry);
+    const t = Math.min(a.time, (slot === "gathering" ? S.gatheringT : S.craftingT) + (moving ? since : 0));
     bar.firstElementChild.style.width = (t / a.time * 100).toFixed(2) + "%";
     bar.lastElementChild.textContent = a.kind === "ragnaros" ? `${fmtT(t)} / ${fmtT(a.time)}` : `${t.toFixed(1)}s / ${a.time.toFixed(1)}s`;
   }
-  const fight = $("slots").querySelector("[data-fight]"), a = actionOf("field");
+  const fight = $("slots").querySelector("[data-fight]"), a = actionOf("gathering");
   if (!fight || !a || (a.kind !== "mob" && a.kind !== "ragnaros")) return;
-  const t = Math.min(a.time, S.fieldT + since);
+  const t = Math.min(a.time, S.gatheringT + since);
   const fate = a.kind === "mob" && fateFor(a.entry);
   const fb = a.kind === "ragnaros" ? ragBars(t) : fightBars(a.entry, a.time, t, fate);
   const [foeBar, youBar] = fight.querySelectorAll(".sbar");
@@ -1734,9 +1742,9 @@ function rowsHtml(k) {
   const bagIcon = ic(bagIconName());
   return `<div class="rows">` + list.map((e, i) => {
     const hr = kind === "craft" ? perHourCraft(k, e) : perHourGather(k, e);
-    const running = (S.field && S.field.name === e.name) || (S.work && S.work.name === e.name);
+    const running = (S.gathering && S.gathering.name === e.name) || (S.crafting && S.crafting.name === e.name);
     const done = e.legendary ? S.crafted.includes(e.name) : S.firsts.includes(e.name);
-    const mats = e.role === "Disenchant"
+    const mats = isDe(e)
       ? `<ul class="mats de">${Object.entries(GEAR_KINDS).map(([g, label]) => { const n = spareGear(e.rank, g).reduce((t, x) => t + Math.floor(S.stock[x.name]), 0);
           return `<li><button class="pick ${deKindOf(e) === g ? "on" : ""} ${n ? "" : "short"}" data-de="${e.rank}:${g}" title="Disenchant spare ${label.toLowerCase()} of this rank">${label}<span class="have">${n}</span></button></li>`; }).join("")}</ul>`
       : kind === "craft"
@@ -1751,7 +1759,7 @@ function rowsHtml(k) {
         <div class="meta">${lvl(hr.c, e.unlock)}${kind === "craft" ? `<span class="cat">${esc(title(e.role || e.slot))}</span>` : ""}</div>${mats}</div>
       ${e.legendary ? `<span></span>` : checkLabel(done)}
       <div class="rate">${rate}</div>
-      <div class="act"><button class="wbtn ${running ? "on" : ""}" data-do="${kind}" data-name="${esc(e.name)}">${running ? "Stop" : e.role === "Disenchant" ? "Disenchant" : ENCHANTS.includes(e.role) ? "Enchant" : kind === "craft" ? "Craft" : "Gather"}</button></div></div>`;
+      <div class="act"><button class="wbtn ${running ? "on" : ""}" data-do="${isDe(e) ? "de" : kind}" data-name="${esc(e.name)}">${running ? "Stop" : isDe(e) ? "Disenchant" : ENCHANTS.includes(e.role) ? "Enchant" : kind === "craft" ? "Craft" : "Gather"}</button></div></div>`;
   }).join("") + `</div>`;
 }
 function combatHtml() {
@@ -1760,7 +1768,7 @@ function combatHtml() {
   return `<div class="zone"><span class="title">${zone[0].zone}</span><ul class="mats drops"><li data-item="${esc(cloth.name)}"><span class="mute">Drops</span><img src="${ic(cloth.icon)}" alt=""><span class="q${cloth.quality || 1}">${esc(cloth.name)}</span><span class="have">${Math.floor(S.stock[cloth.name] || 0)} / ${bagCap()}</span></li></ul></div><div class="mobs">` +
     zone.map(m => {
       const r = perHourFight(m), seen = S.firsts.includes(m.name), locked = S.level.combat < m.unlock;
-      const rec = recommended(m), running = S.field?.kind === "mob" && S.field.name === m.name;
+      const rec = recommended(m), running = S.gathering?.kind === "mob" && S.gathering.name === m.name;
       const band = w => w >= .5 ? ["v-risky", `Risky · ${pct(w)}`] : ["v-deadly", `Deadly · ${pct(w)}`];
       const bare = deathChance(m), [cls, odds] = band(r.win), [bareCls, bareOdds] = band(1 - bare);   // bare: armor alone, no supplies
       const verdict = r.win < .995 ? `<span class="verdict ${cls}" title="You win ${pct(r.win)} of fights with your gear, bandages and Healing Potions">${odds}</span>`
@@ -1796,7 +1804,7 @@ function renderPane() {
   document.querySelectorAll(".tabs button").forEach(b => { b.classList.toggle("on", b.dataset.tab === rtab); b.classList.toggle("open", b.dataset.tab === "bags" && bagsOpen); });
   const el = $("pane");
   if (rtab === "char") {
-    const gl = gearLevel(), fighting = S.field?.kind === "mob" ? MOB[S.field.name] : null;
+    const gl = gearLevel(), fighting = S.gathering?.kind === "mob" ? MOB[S.gathering.name] : null;
     const now = fighting ? (WEAPONS.find(w => S.weapons[w] && GD.traits[fighting.trait]?.weapon === w) || (S.weapons.Sword ? "Sword" : null)) : null;
     // potions and food: one fixed slot per kind, in the profession list's order (fighting, gathering, crafting),
     // the fire ones last once you have some. The icon is the one running
@@ -1857,7 +1865,7 @@ function renderPane() {
 }
 const needLine = (have, want, label, tip) => `<li class="${have >= want ? "ok" : "no"}" title="${label}: ${tip}">${have >= want ? "✓" : "·"} ${label} ${Math.round(have).toLocaleString("en-US")} / ${want.toLocaleString("en-US")}</li>`;
 function ragButton(odds) {
-  const fighting = S.field?.kind === "ragnaros", wait = S.ragReadyAt - S.clock;
+  const fighting = S.gathering?.kind === "ragnaros", wait = S.ragReadyAt - S.clock;
   const label = !fighting && wait > 0 ? `Ready in ${Math.floor(Math.ceil(wait) / 60)}:${String(Math.ceil(wait) % 60).padStart(2, "0")}` : `Fight Ragnaros · Win ${pct(odds.win)}`;
   return `<li><button class="wbtn ragbtn" data-rag="1" ${fighting || wait > 0 ? "disabled" : ""} title="Fight Ragnaros: Each attempt uses up a Fire Protection Potion, a Dragonbreath Chili, a bandage and a Healing Potion, if you have them. Attempts are ${BAL.ragnaros.cooldown_minutes} min apart.">${label}</button></li>`;
 }
@@ -1910,10 +1918,10 @@ document.addEventListener("click", ev => {
   if (t.dataset.t !== undefined) { tab = +t.dataset.t; (S.lastTab ||= {})[selected] = tab; dirty = true; renderDetail(); return; }
   if (t.dataset.tab) { rtab = t.dataset.tab; renderPane(); return; }
   if (t.dataset.do) {
-    const name = t.dataset.name, slot = t.dataset.do === "craft" ? "work" : "field";
+    const name = t.dataset.name, slot = t.dataset.do === "craft" ? "crafting" : "gathering";
     const same = S[slot] && S[slot].name === name;
-    S[slot] = same ? null : { kind: t.dataset.do === "mob" ? "mob" : t.dataset.do, name };
-    if (slot === "field") S.fieldT = 0; else S.workT = 0;
+    S[slot] = same ? null : { kind: t.dataset.do === "de" ? "craft" : t.dataset.do, name };
+    if (slot === "gathering") S.gatheringT = 0; else S.craftingT = 0;
     dirty = true; render(); return;
   }
   if (t.dataset.pick) { pickBuff(t.dataset.pick); dirty = true; renderPane(); return; }
@@ -1923,9 +1931,9 @@ document.addEventListener("click", ev => {
   if (t.dataset.sell) { sellAll(t.dataset.sell); dirty = true; return; }
   if (t.dataset.sellall) { sellEverything(); dirty = true; return; }
   if (t.dataset.rag) {   // every attempt starts the cooldown, even one you leave or lose at once
-    if (S.field?.kind === "ragnaros" || S.clock < S.ragReadyAt) return;
-    S.field = { kind: "ragnaros", name: "Ragnaros" }; S.fieldT = 0; S.ragReadyAt = S.clock + BAL.ragnaros.cooldown_minutes * 60;
-    ragFate(S.field); save();   // rolled and saved right away: a refresh or crash must not reroll it or reset the cooldown
+    if (S.gathering?.kind === "ragnaros" || S.clock < S.ragReadyAt) return;
+    S.gathering = { kind: "ragnaros", name: "Ragnaros" }; S.gatheringT = 0; S.ragReadyAt = S.clock + BAL.ragnaros.cooldown_minutes * 60;
+    ragFate(S.gathering); save();   // rolled and saved right away: a refresh or crash must not reroll it or reset the cooldown
     dirty = true; render(); return;
   }
 });
@@ -2067,7 +2075,7 @@ function tick() {
   if (dt > 300) { catchUp(dt); render(); return; }
   if (!S.goalSent && !goalDone()) S.played = (S.played || 0) + dt;   // time played with the page open, up to the goal
   advance(dt, false);
-  if (S.field || S.work) dirty = true;
+  if (S.gathering || S.crafting) dirty = true;
   flushChecks(); checkGoal(); combatSounds(); musicForFight();
   renderAcc += dt;
   if (holding()) return;   // catches up on the next tick after you let go
